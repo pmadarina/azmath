@@ -290,6 +290,254 @@ function uniqueGen(key,paramGen,maxAttempts){
 // ─────────────────────────────────────────────────────────────
 // GENERATORS
 // ─────────────────────────────────────────────────────────────
+// ─────────────────────────────────────────────────────────────
+// Helpers for the Daily Test Ch 3–4 replica: shapes, nets, cubes, capacity
+// ─────────────────────────────────────────────────────────────
+function svgBox(w,h,inner,margin){
+  return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" xmlns="http://www.w3.org/2000/svg" style="display:block;margin:${margin||'10px auto'};max-width:100%;height:auto;background:#fafbff;border-radius:10px">${inner}</svg>`;
+}
+function fmtN(x){ return String(+(+x).toFixed(2)); }
+// bilingual options: items are {en,id}
+function mkOptsT(cor,wrongs){
+  const seen=new Set([cor.en]);
+  const uniq=wrongs.filter(w=>{ if(seen.has(w.en)) return false; seen.add(w.en); return true; }).slice(0,3);
+  let k=0; while(uniq.length<3){ k++; uniq.push({en:'—'+k,id:'—'+k}); }
+  const L=['A','B','C','D'];
+  const pool=shuffA([cor,...uniq]);
+  let ans='';
+  const opts=pool.map((v,i)=>{ if(v===cor) ans=L[i]; return{l:L[i],v}; });
+  return{opts,ans};
+}
+const _ROM=['i','ii','iii','iv'];
+// draw until the question has not been seen recently (identity = sig); returns the generated object
+function freshOf(key,gen,tries){
+  let r,sig,k=0;
+  do{ r=gen(); sig=String(r.sig); k++; }while(seenValue(key,sig)&&k<(tries||40));
+  rememberValue(key,sig); return r;
+}
+// extra plausible wrong numbers, so an option list never runs short
+const padNum=(cor,wr,lo)=>wr.concat([cor+1,cor-1,cor+2,cor-2,cor+3,cor+5,cor-5,cor+10,cor-10]).filter(x=>x>(lo||0)&&x!==cor);
+const cupTxt=(n,lg)=>lg==='id'?n+' cangkir':(n===1?'1 cup':n+' cups');
+
+// ── isometric cube stacks (viewer looks from the front-right, above) ──
+// h[r][c] = height of the stack; r grows toward the viewer, c grows to the right.
+function isoCubes(h,s,margin){
+  const R=h.length, C=h[0].length;
+  let maxH=0; h.forEach(r=>r.forEach(v=>{ if(v>maxH) maxH=v; }));
+  const ex=s*0.866, ey=s*0.5, pad=6;
+  const ox=R*ex+pad, oy=maxH*s+pad;
+  const W=Math.ceil((R+C)*ex+2*pad), H=Math.ceil((R+C)*ey+maxH*s+2*pad);
+  const P=(c,r,z)=>(ox+(c-r)*ex).toFixed(1)+','+(oy+(c+r)*ey-z*s).toFixed(1);
+  const cells=[];
+  for(let r=0;r<R;r++) for(let c=0;c<C;c++) for(let z=0;z<h[r][c];z++) cells.push({r,c,z});
+  cells.sort((a,b)=>(a.r+a.c+a.z)-(b.r+b.c+b.z));          // far cubes first
+  const st='stroke="#6b4c00" stroke-width="1" stroke-linejoin="round"';
+  let out='';
+  cells.forEach(({r,c,z})=>{
+    out+=`<polygon points="${P(c,r,z+1)} ${P(c+1,r,z+1)} ${P(c+1,r+1,z+1)} ${P(c,r+1,z+1)}" fill="#ffe08a" ${st}/>`;
+    out+=`<polygon points="${P(c,r+1,z+1)} ${P(c+1,r+1,z+1)} ${P(c+1,r+1,z)} ${P(c,r+1,z)}" fill="#f2b84b" ${st}/>`;
+    out+=`<polygon points="${P(c+1,r,z+1)} ${P(c+1,r+1,z+1)} ${P(c+1,r+1,z)} ${P(c+1,r,z)}" fill="#d8962a" ${st}/>`;
+  });
+  return svgBox(W,H,out,margin);
+}
+// random stacks that never hide a column completely: heights never grow toward the viewer
+function randCubeGrid(R,C,minT,maxT,maxH){
+  for(let t=0;t<300;t++){
+    const g=Array.from({length:R},()=>Array.from({length:C},()=>ri(0,maxH)));
+    for(let r=R-1;r>=0;r--) for(let c=C-1;c>=0;c--){
+      g[r][c]=Math.max(g[r][c], r+1<R?g[r+1][c]:0, c+1<C?g[r][c+1]:0, (r+1<R&&c+1<C)?g[r+1][c+1]:0);
+    }
+    const flat=g.flat(), tot=flat.reduce((a,b)=>a+b,0);
+    if(tot>=minT && tot<=maxT && flat.filter(v=>v>0).length>=3 && Math.max(...flat)>=2) return g;
+  }
+  return null;
+}
+const gridOr=(R,C,a,b,m)=>randCubeGrid(R,C,a,b,m)||[[2,1,0],[1,1,0],[1,0,0]];
+const gridTotal=g=>g.flat().reduce((a,b)=>a+b,0);
+
+// ── cube nets: all 35 free hexominoes, 11 of which fold into a cube ──
+const _TF=[([x,y])=>[x,y],([x,y])=>[-y,x],([x,y])=>[-x,-y],([x,y])=>[y,-x],([x,y])=>[-x,y],([x,y])=>[y,x],([x,y])=>[x,-y],([x,y])=>[-y,-x]];
+function _normCells(cells){
+  const mx=Math.min(...cells.map(c=>c[0])), my=Math.min(...cells.map(c=>c[1]));
+  return cells.map(([x,y])=>[x-mx,y-my]).sort((a,b)=>a[1]-b[1]||a[0]-b[0]);
+}
+function _cellKey(cells){ return _normCells(cells).map(c=>c.join(',')).join(';'); }
+function _canon(cells){ return _TF.map(f=>_cellKey(cells.map(f))).sort()[0]; }
+function _rollDie(d,m){
+  if(m==='e') return{t:d.w,b:d.e,n:d.n,s:d.s,e:d.t,w:d.b};
+  if(m==='w') return{t:d.e,b:d.w,n:d.n,s:d.s,e:d.b,w:d.t};
+  if(m==='s') return{t:d.n,b:d.s,n:d.b,s:d.t,e:d.e,w:d.w};
+  return{t:d.s,b:d.n,n:d.t,s:d.b,e:d.e,w:d.w};
+}
+// roll a die over the net: it folds into a cube only if the 6 cells touch 6 different faces
+function foldsToCube(cells){
+  const set=new Set(cells.map(c=>c.join(',')));
+  const seen=new Set([cells[0].join(',')]);
+  const faces=new Set();
+  const stack=[{c:cells[0],d:{t:0,b:1,n:2,s:3,e:4,w:5}}];
+  while(stack.length){
+    const {c,d}=stack.pop();
+    faces.add(d.b);
+    [[1,0,'e'],[-1,0,'w'],[0,1,'s'],[0,-1,'n']].forEach(([dx,dy,m])=>{
+      const k=(c[0]+dx)+','+(c[1]+dy);
+      if(set.has(k)&&!seen.has(k)){ seen.add(k); stack.push({c:[c[0]+dx,c[1]+dy],d:_rollDie(d,m)}); }
+    });
+  }
+  return faces.size===6;
+}
+const _HEXOS=(()=>{
+  let cur=[[[0,0]]];
+  for(let n=1;n<6;n++){
+    const seen=new Map();
+    cur.forEach(sh=>{
+      const occ=new Set(sh.map(c=>c.join(',')));
+      sh.forEach(([x,y])=>[[1,0],[-1,0],[0,1],[0,-1]].forEach(([dx,dy])=>{
+        if(occ.has((x+dx)+','+(y+dy))) return;
+        const ns=[...sh,[x+dx,y+dy]], k=_canon(ns);
+        if(!seen.has(k)) seen.set(k,_normCells(ns));
+      }));
+    });
+    cur=[...seen.values()];
+  }
+  return cur;
+})();
+const _HEX_VALID=_HEXOS.filter(foldsToCube), _HEX_INVALID=_HEXOS.filter(c=>!foldsToCube(c));
+
+// ── net drawings: every builder returns {i:innerSvg,W,H}; renderNet rotates + wraps ──
+const _NF='#dfe9ff', _NS='#3a4a8a';
+function _poly(pts,fill){ return `<polygon points="${pts.map(p=>p[0].toFixed(1)+','+p[1].toFixed(1)).join(' ')}" fill="${fill||_NF}" stroke="${_NS}" stroke-width="1.4" stroke-linejoin="round"/>`; }
+function _rect(x,y,w,h,fill){ return _poly([[x,y],[x+w,y],[x+w,y+h],[x,y+h]],fill); }
+function _txt(x,y,t,sz,col,anchor){ return `<text x="${(+x).toFixed(1)}" y="${(+y).toFixed(1)}" font-size="${sz||11}" font-weight="700" fill="${col||'#1a1a2e'}" text-anchor="${anchor||'middle'}">${t}</text>`; }
+function netCells(cells,u){
+  const c=_normCells(cells), pad=5;
+  return{i:c.map(([x,y])=>_rect(pad+x*u,pad+y*u,u,u)).join(''),
+         W:(Math.max(...c.map(p=>p[0]))+1)*u+2*pad, H:(Math.max(...c.map(p=>p[1]))+1)*u+2*pad};
+}
+function netCuboid(L,Wd,Ht,u){
+  const pad=5, y0=pad+Wd*u; let o='', x=pad;
+  [[L,Ht],[Wd,Ht],[L,Ht],[Wd,Ht]].forEach(([w,h])=>{ o+=_rect(x,y0,w*u,h*u); x+=w*u; });
+  o+=_rect(pad,pad,L*u,Wd*u)+_rect(pad,y0+Ht*u,L*u,Wd*u);
+  return{i:o,W:Math.ceil((2*L+2*Wd)*u+2*pad),H:Math.ceil((Ht+2*Wd)*u+2*pad)};
+}
+function netTriPrism(a,b,c,len,u,lab){
+  const lp=lab?44:0, pad=5, x0=pad+lp, y0=pad+b*u; let o='', x=x0;
+  [a,b,c].forEach(w=>{ o+=_rect(x,y0,w*u,len*u); x+=w*u; });
+  o+=_poly([[x0,y0],[x0+a*u,y0],[x0,y0-b*u]])+_poly([[x0,y0+len*u],[x0+a*u,y0+len*u],[x0,y0+len*u+b*u]]);
+  if(lab){
+    let xx=x0;
+    [a,b,c].forEach(w=>{ o+=_txt(xx+w*u/2,y0+len*u/2+4,w+' cm',11); xx+=w*u; });
+    o+=_txt(pad+10,y0+len*u/2,len+' cm',11,'#d63031').replace('<text ',`<text transform="rotate(-90 ${pad+10} ${y0+len*u/2})" `);
+    o+=_txt(x0-4,y0-b*u/2,b+' cm',11,'#d63031','end');
+  }
+  return{i:o,W:Math.ceil(lp+(a+b+c)*u+2*pad),H:Math.ceil((len+2*b)*u+2*pad)};
+}
+function netTriPyr(s){
+  const pad=5, h=s*0.866;
+  const A=[pad,pad+h],B=[pad+2*s,pad+h],C=[pad+s,pad],mAB=[pad+s,pad+h],mBC=[pad+1.5*s,pad+h/2],mCA=[pad+0.5*s,pad+h/2];
+  return{i:_poly([A,mAB,mCA])+_poly([mAB,B,mBC])+_poly([mCA,mBC,C])+_poly([mAB,mBC,mCA]),W:Math.ceil(2*s+2*pad),H:Math.ceil(h+2*pad)};
+}
+function netSqPyr(s){
+  const pad=5, th=s*0.95, x0=pad+th, y0=pad+th;
+  const o=_rect(x0,y0,s,s)+_poly([[x0,y0],[x0+s,y0],[x0+s/2,y0-th]])+_poly([[x0,y0+s],[x0+s,y0+s],[x0+s/2,y0+s+th]])
+         +_poly([[x0,y0],[x0,y0+s],[x0-th,y0+s/2]])+_poly([[x0+s,y0],[x0+s,y0+s],[x0+s+th,y0+s/2]]);
+  return{i:o,W:Math.ceil(s+2*th+2*pad),H:Math.ceil(s+2*th+2*pad)};
+}
+function netCylinder(r,h,u){
+  const pad=5, ru=r*u, wr=2*Math.PI*ru, y0=pad+2*ru;
+  const circ=(cx,cy)=>`<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${ru}" fill="${_NF}" stroke="${_NS}" stroke-width="1.4"/>`;
+  return{i:_rect(pad,y0,wr,h*u)+circ(pad+wr*0.3,pad+ru)+circ(pad+wr*0.7,y0+h*u+ru),W:Math.ceil(wr+2*pad),H:Math.ceil(4*ru+h*u+2*pad)};
+}
+function netCone(r,u){
+  const pad=5, ru=r*u, L=3*ru, cx=pad+L*0.866, cy=pad;
+  const p1=[cx+L*Math.cos(Math.PI/6),cy+L*Math.sin(Math.PI/6)], p2=[cx+L*Math.cos(5*Math.PI/6),cy+L*Math.sin(5*Math.PI/6)];
+  const sector=`<path d="M ${cx.toFixed(1)} ${cy} L ${p1[0].toFixed(1)} ${p1[1].toFixed(1)} A ${L} ${L} 0 0 1 ${p2[0].toFixed(1)} ${p2[1].toFixed(1)} Z" fill="${_NF}" stroke="${_NS}" stroke-width="1.4"/>`;
+  const circle=`<circle cx="${cx.toFixed(1)}" cy="${(cy+L+ru).toFixed(1)}" r="${ru}" fill="${_NF}" stroke="${_NS}" stroke-width="1.4"/>`;
+  return{i:sector+circle,W:Math.ceil(1.732*L+2*pad),H:Math.ceil(L+2*ru+2*pad)};
+}
+// rotate a net drawing by k*90° and wrap it
+function renderNet(n,k,margin){
+  let W=n.W,H=n.H,g=n.i;
+  if(k===1){ g=`<g transform="translate(${n.H},0) rotate(90)">${n.i}</g>`; W=n.H; H=n.W; }
+  else if(k===2){ g=`<g transform="translate(${n.W},${n.H}) rotate(180)">${n.i}</g>`; }
+  else if(k===3){ g=`<g transform="translate(0,${n.W}) rotate(270)">${n.i}</g>`; W=n.H; H=n.W; }
+  return svgBox(W,H,g,margin);
+}
+
+// ── protractor: a full 360° scale, 0° on the right-hand baseline, counting anticlockwise ──
+function protractorSVG(theta){
+  const S=320, cx=S/2, cy=S/2, R=140;
+  const pt=(d,r)=>{ const a=d*Math.PI/180; return[cx+r*Math.cos(a),cy-r*Math.sin(a)]; };
+  const f=v=>v.toFixed(1);
+  let o=`<circle cx="${cx}" cy="${cy}" r="${R}" fill="#f3f8ff" stroke="${_NS}" stroke-width="1.6"/><circle cx="${cx}" cy="${cy}" r="${R-60}" fill="none" stroke="#c3cff0" stroke-width="1"/>`;
+  for(let d=0;d<360;d+=5){
+    const long=d%10===0, p1=pt(d,R), p2=pt(d,R-(long?14:8));
+    o+=`<line x1="${f(p1[0])}" y1="${f(p1[1])}" x2="${f(p2[0])}" y2="${f(p2[1])}" stroke="${_NS}" stroke-width="${long?1.3:0.8}"/>`;
+    if(long){ const t=pt(d,R-27); o+=`<text x="${f(t[0])}" y="${f(t[1]+3)}" font-size="8.5" fill="#1a1a2e" text-anchor="middle">${d}</text>`; }
+  }
+  const e0=pt(0,R+12), e1=pt(theta,R+12), a0=pt(0,42), a1=pt(theta,42), m=pt(theta/2,60);
+  o+=`<path d="M ${f(a0[0])} ${f(a0[1])} A 42 42 0 ${theta>180?1:0} 0 ${f(a1[0])} ${f(a1[1])}" fill="none" stroke="#d63031" stroke-width="2.6"/>`;
+  o+=`<line x1="${cx}" y1="${cy}" x2="${f(e0[0])}" y2="${f(e0[1])}" stroke="#1a1a2e" stroke-width="2.2"/><line x1="${cx}" y1="${cy}" x2="${f(e1[0])}" y2="${f(e1[1])}" stroke="#1a1a2e" stroke-width="2.2"/>`;
+  o+=`<circle cx="${cx}" cy="${cy}" r="3.5" fill="#1a1a2e"/>`+_txt(m[0],m[1]+5,'?',16,'#d63031');
+  return svgBox(S,S,o);
+}
+// ── circle with labelled points (angles in degrees, anticlockwise from the right) ──
+function circleDiagram(pts,segs){
+  const S=210, cx=S/2, cy=S/2, R=78;
+  const pos=n=>{ if(n==='O') return[cx,cy]; const a=pts[n]*Math.PI/180; return[cx+R*Math.cos(a),cy-R*Math.sin(a)]; };
+  let o=`<circle cx="${cx}" cy="${cy}" r="${R}" fill="#eef4ff" stroke="${_NS}" stroke-width="1.8"/>`;
+  segs.forEach(([a,b,dash])=>{
+    const p=pos(a), q=pos(b);
+    o+=`<line x1="${p[0].toFixed(1)}" y1="${p[1].toFixed(1)}" x2="${q[0].toFixed(1)}" y2="${q[1].toFixed(1)}" stroke="${dash?'#7a86b8':'#1a1a2e'}" stroke-width="1.6"${dash?' stroke-dasharray="5 4"':''}/>`;
+  });
+  Object.keys(pts).concat(['O']).forEach(n=>{
+    const p=pos(n); o+=`<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="2.8" fill="#1a1a2e"/>`;
+    let lx,ly;
+    if(n==='O'){ lx=p[0]+11; ly=p[1]+16; } else { const a=pts[n]*Math.PI/180; lx=cx+(R+14)*Math.cos(a); ly=cy-(R+14)*Math.sin(a)+5; }
+    o+=_txt(lx,ly,n,14);
+  });
+  return svgBox(S,S,o);
+}
+// ── graduated container: scale on the left, water level inside ──
+function gaugeFrag(x0,yBottom,wBox,max,step,level,pxPerMl,name){
+  const H=max*pxPerMl, y0=yBottom-H, wy=yBottom-level*pxPerMl, minor=step/2;
+  let o=`<rect x="${x0}" y="${y0}" width="${wBox}" height="${H}" fill="#ffffff" stroke="${_NS}" stroke-width="2"/>`;
+  o+=`<rect x="${x0+1}" y="${wy.toFixed(1)}" width="${wBox-2}" height="${(level*pxPerMl).toFixed(1)}" fill="#63b3ff" opacity="0.85"/>`;
+  for(let v=minor; v<=max+0.001; v+=minor){
+    const y=yBottom-v*pxPerMl, major=Math.abs(v%step)<0.001;
+    o+=`<line x1="${x0}" y1="${y.toFixed(1)}" x2="${x0+(major?14:8)}" y2="${y.toFixed(1)}" stroke="${_NS}" stroke-width="1.2"/>`;
+    if(major) o+=_txt(x0-4,y+3.5,v,9.5,'#1a1a2e','end');
+  }
+  if(name) o+=_txt(x0+wBox/2,yBottom+17,name,13);
+  return o;
+}
+
+// ── oblique drawings of compound solids (vertices dotted, hidden edges dashed) ──
+function compoundSVG(type){
+  const s=64, dx=0.42*s, dy=0.32*s, ph=0.95*s, pad=14, x0=22;
+  const f=v=>v.toFixed(1);
+  const L=(a,b,dash)=>`<line x1="${f(a[0])}" y1="${f(a[1])}" x2="${f(b[0])}" y2="${f(b[1])}" stroke="${dash?'#7a86b8':'#1a1a2e'}" stroke-width="1.8"${dash?' stroke-dasharray="5 4"':''}/>`;
+  const dots=pts=>pts.map(p=>`<circle cx="${f(p[0])}" cy="${f(p[1])}" r="2.8" fill="#d63031"/>`).join('');
+  if(type==='bi'){
+    const w=120, d=24, H1=64, cx=x0+w/2+6, cy=H1+pad;
+    const l=[cx-w/2,cy], r=[cx+w/2,cy], fr=[cx,cy+d], bk=[cx,cy-d], t=[cx,cy-H1], b=[cx,cy+H1];
+    const o=L(l,fr)+L(fr,r)+L(l,bk,1)+L(bk,r,1)+L(t,l)+L(t,fr)+L(t,r)+L(t,bk,1)+L(b,l)+L(b,r)+L(b,fr,1)+L(b,bk,1)+dots([l,r,fr,bk,t,b]);
+    return svgBox(Math.ceil(w+2*x0+12),Math.ceil(cy+H1+pad),o);
+  }
+  const y0=ph+dy/2+pad;
+  const FTL=[x0,y0], FTR=[x0+s,y0], FBR=[x0+s,y0+s], FBL=[x0,y0+s];
+  const BTL=[x0+dx,y0-dy], BTR=[x0+s+dx,y0-dy], BBR=[x0+s+dx,y0+s-dy], BBL=[x0+dx,y0+s-dy];
+  const ct=[(FTL[0]+BTR[0])/2,(FTL[1]+BTR[1])/2], ap=[ct[0],ct[1]-ph];
+  let o=L(FTL,FTR)+L(FTR,FBR)+L(FBR,FBL)+L(FBL,FTL)+L(FTR,BTR)+L(FBR,BBR)+L(BTR,BBR)
+       +L(BTL,BTR,1)+L(BTL,FTL,1)+L(BTL,BBL,1)+L(BBL,BBR,1)+L(BBL,FBL,1)
+       +L(ap,FTL)+L(ap,FTR)+L(ap,BTR)+L(ap,BTL,1);
+  let pts=[FTL,FTR,FBR,FBL,BTL,BTR,BBR,BBL,ap], H=y0+s+pad;
+  if(type==='both'){
+    const cb=[(FBL[0]+BBR[0])/2,(FBL[1]+BBR[1])/2], ab=[cb[0],cb[1]+ph];
+    o+=L(ab,FBL)+L(ab,FBR)+L(ab,BBR)+L(ab,BBL,1); pts=pts.concat([ab]); H=ab[1]+pad;
+  }
+  return svgBox(Math.ceil(2*x0+s+dx),Math.ceil(H),o+dots(pts));
+}
+
 const Generators={
 
   // ══════════════════════════════════════════════════════════
@@ -2152,6 +2400,703 @@ const Generators={
                id:'Komutatif: urutan boleh ditukar. Asosiatif: pengelompokan boleh diubah. Pakai keduanya untuk memilih pasangan termudah.'}};
   },
 
+  // ══════════════════════════════════════════════════════════
+  // CHAPTER 16 — Daily Test D: Circles & Quadrilaterals
+  // (mirrors the Azhari Daily Test Ch 3–4 paper, 2D shapes)
+  // ══════════════════════════════════════════════════════════
+  dt_trapezium:()=>{
+    const kinds=uniqueGen('dt_trapezium',()=>{
+      const k=ri(1,3);
+      return shuffA([...Array.from({length:k},()=>pickA(['trap','right'])),...Array.from({length:4-k},()=>pickA(['para','rhomb','kite','irreg']))]);
+    });
+    const pairs=p=>{
+      let n=0;
+      [[0,1,2,3],[1,2,3,0]].forEach(([a,b,c,d])=>{
+        const u=[p[b][0]-p[a][0],p[b][1]-p[a][1]], v=[p[d][0]-p[c][0],p[d][1]-p[c][1]];
+        if(Math.abs(u[0]*v[1]-u[1]*v[0])/(Math.hypot(...u)*Math.hypot(...v))<0.02) n++;
+      });
+      return n;
+    };
+    const build=kind=>{
+      for(let t=0;t<40;t++){
+        const b=ri(95,115), h=ri(48,60); let p;
+        if(kind==='trap'){ const tw=ri(40,60), x0=ri(8,Math.max(9,b-tw-8)); p=[[0,h],[b,h],[x0+tw,0],[x0,0]]; }
+        else if(kind==='right'){ p=[[0,h],[b,h],[ri(40,65),0],[0,0]]; }
+        else if(kind==='para'){ const s=ri(18,32); p=[[0,h],[b-s,h],[b,0],[s,0]]; }
+        else if(kind==='rhomb'){ p=[[0,h/2],[b/2,0],[b,h/2],[b/2,h]]; }
+        else if(kind==='kite'){ const w=ri(70,90); p=[[w/2,0],[w,h*0.4],[w/2,h],[0,h*0.4]]; }
+        else { const tw=ri(45,60), x0=ri(8,20); p=[[0,h],[b,h],[x0+tw,ri(12,20)],[x0,0]]; }
+        const n=pairs(p), want=(kind==='trap'||kind==='right')?1:(kind==='para'||kind==='rhomb')?2:0;
+        if(n===want) return p;
+      }
+      return [[0,50],[100,50],[70,0],[20,0]];
+    };
+    const rot=(p,deg)=>{ const a=deg*Math.PI/180, ca=Math.cos(a), sa=Math.sin(a); return p.map(([x,y])=>[x*ca-y*sa,x*sa+y*ca]); };
+    let svg='', counts=[];
+    kinds.forEach((kind,i)=>{
+      const p=rot(build(kind),ri(-35,35)), np=pairs(p);
+      counts.push(np);
+      const xs=p.map(q=>q[0]), ys=p.map(q=>q[1]);
+      const mnx=Math.min(...xs), mny=Math.min(...ys), w=Math.max(...xs)-mnx, h=Math.max(...ys)-mny;
+      const sc=Math.min(1.35,125/w,88/h), ox=(i%2)*155+(150-w*sc)/2+2, oy=Math.floor(i/2)*128+22+(88-h*sc)/2;
+      const q=p.map(([x,y])=>[ox+(x-mnx)*sc,oy+(y-mny)*sc]);
+      svg+=_poly(q,'#e9f0ff')+_txt((i%2)*155+8,Math.floor(i/2)*128+16,'('+_ROM[i]+')',13);
+      [[0,1,2,3],[1,2,3,0]].forEach(([a,b,c,d])=>{
+        const u=[q[b][0]-q[a][0],q[b][1]-q[a][1]], v=[q[d][0]-q[c][0],q[d][1]-q[c][1]];
+        if(Math.abs(u[0]*v[1]-u[1]*v[0])/(Math.hypot(...u)*Math.hypot(...v))<0.02){
+          const l=Math.hypot(...u), dv=[u[0]/l,u[1]/l], nv=[-dv[1],dv[0]];
+          [[q[a],q[b]],[q[c],q[d]]].forEach(([s0,s1])=>{
+            const m=[(s0[0]+s1[0])/2,(s0[1]+s1[1])/2];
+            const w1=[m[0]-dv[0]*2+nv[0]*4,m[1]-dv[1]*2+nv[1]*4], w2=[m[0]-dv[0]*2-nv[0]*4,m[1]-dv[1]*2-nv[1]*4], tp=[m[0]+dv[0]*4,m[1]+dv[1]*4];
+            svg+=`<polyline points="${w1[0].toFixed(1)},${w1[1].toFixed(1)} ${tp[0].toFixed(1)},${tp[1].toFixed(1)} ${w2[0].toFixed(1)},${w2[1].toFixed(1)}" fill="none" stroke="#d63031" stroke-width="2"/>`;
+          });
+        }
+      });
+    });
+    const S=[]; counts.forEach((n,i)=>{ if(n===1) S.push(i); });
+    const nameOf={trap:{en:'trapezium',id:'trapesium'},right:{en:'trapezium',id:'trapesium'},para:{en:'parallelogram',id:'jajar genjang'},rhomb:{en:'rhombus',id:'belah ketupat'},kite:{en:'kite',id:'layang-layang'},irreg:{en:'quadrilateral with no parallel sides',id:'segiempat tanpa sisi sejajar'}};
+    const label=(set,lg)=>{
+      const r=set.map(i=>_ROM[i]);
+      if(set.length===4) return lg==='en'?'i, ii, iii and iv':'i, ii, iii dan iv';
+      if(set.length===1) return lg==='en'?`${r[0]} only`:`hanya ${r[0]}`;
+      const j=r.length>2?r.slice(0,-1).join(', ')+(lg==='en'?' and ':' dan ')+r[r.length-1]:r.join(lg==='en'?' and ':' dan ');
+      return lg==='en'?`${j} only`:`${j} saja`;
+    };
+    const all=[]; for(let m=1;m<16;m++){ const s=[0,1,2,3].filter(i=>m>>i&1); if(s.join()!==S.join()) all.push(s); }
+    const diff=s=>{ let d=0; for(let i=0;i<4;i++) if(S.includes(i)!==s.includes(i)) d++; return d; };
+    const near=shuffA(all.filter(s=>diff(s)<=2));
+    const cor={en:label(S,'en'),id:label(S,'id')};
+    const{opts,ans}=mkOptsT(cor,near.map(s=>({en:label(s,'en'),id:label(s,'id')})));
+    return{text:{en:`Which of the following figures are <b>trapeziums</b>? <i>(The red arrows mark sides that are parallel.)</i>`,
+                 id:`Manakah di antara bangun berikut yang merupakan <b>trapesium</b>? <i>(Tanda panah merah menunjukkan sisi yang sejajar.)</i>`},
+      math:svgBox(312,262,svg),isWord:true,opts,ans,_meta:{pairs:counts,S},
+      steps:{en:[`A trapezium has <b>exactly one pair</b> of parallel sides.`,
+                 ...kinds.map((k,i)=>`(${_ROM[i]}) ${counts[i]===0?'no':counts[i]===1?'one':'two'} pair${counts[i]===1?'':'s'} of parallel sides → ${nameOf[k].en}${counts[i]===1?' ✓':''}`),
+                 `Trapeziums: <b>${label(S,'en')}</b>.`],
+             id:[`Trapesium punya <b>tepat satu pasang</b> sisi sejajar.`,
+                 ...kinds.map((k,i)=>`(${_ROM[i]}) ${counts[i]===0?'tidak ada':counts[i]===1?'satu':'dua'} pasang sisi sejajar → ${nameOf[k].id}${counts[i]===1?' ✓':''}`),
+                 `Trapesium: <b>${label(S,'id')}</b>.`]},
+      concept:{en:'Trapezium = exactly ONE pair of parallel sides. Parallelograms and rhombuses have TWO pairs; kites have none.',
+               id:'Trapesium = TEPAT SATU pasang sisi sejajar. Jajar genjang dan belah ketupat punya DUA pasang; layang-layang tidak punya.'}};
+  },
+
+  dt_circle_parts:()=>{
+    const [lt,al,be,ga,variant]=uniqueGen('dt_circle_parts',()=>{
+      let b,g; do{ b=pickA([60,70,80,90,100,110,120]); g=pickA([190,200,210,220,230,240,250,260]); }while(g-b===180);
+      return[shuffA('ABCDEFGH'.split('')).slice(0,4).join(''),pickA([0,0,10,20,-10,-20,30,150]),b,g,pickA(['diameter','radius'])];
+    });
+    const[P1,P2,P3,P4]=lt.split('');
+    const pts={}; pts[P1]=al; pts[P2]=al+180; pts[P3]=al+be; pts[P4]=al+ga;
+    const segs=[[P1,P2],['O',P3],['O',P4],[P3,P4]];
+    if(variant==='radius') segs.push([P2,P3,true]);
+    const svg=circleDiagram(pts,segs);
+    let cor,wrongs;
+    if(variant==='diameter'){ cor=P1+P2; wrongs=[P1+'O','O'+P3,P3+P4]; }
+    else { cor='O'+P3; wrongs=[P1+P2,P3+P4,P2+P3]; }
+    const{opts,ans}=mkOpts(cor,wrongs);
+    const isD=variant==='diameter';
+    return{text:{en:`Look at the picture. Line ___ is the <b>${isD?'diameter':'radius'}</b> of the circle.`,
+                 id:`Perhatikan gambar. Garis ___ adalah <b>${isD?'diameter':'jari-jari'}</b> lingkaran.`},
+      math:svg,isWord:true,opts,ans,_meta:{pts,variant,cor},
+      steps:isD?{en:[`The <b>diameter</b> is a straight line that passes through the centre <b>O</b> and touches the circle at both ends.`,
+                     `Only <b>${cor}</b> goes through O and ends on the circle on both sides.`,
+                     `${P1}O is only half of it (a radius), and ${P3}${P4} is a chord that misses the centre.`],
+                 id:[`<b>Diameter</b> adalah garis lurus yang melalui titik pusat <b>O</b> dan menyentuh lingkaran di kedua ujungnya.`,
+                     `Hanya <b>${cor}</b> yang melalui O dan berujung di lingkaran pada kedua sisi.`,
+                     `${P1}O hanya separuhnya (jari-jari), dan ${P3}${P4} adalah tali busur yang tidak melalui pusat.`]}
+               :{en:[`The <b>radius</b> goes from the centre <b>O</b> to a point on the circle.`,
+                     `<b>${cor}</b> starts at O and ends on the circle.`,
+                     `${P1}${P2} is the diameter (two radii long), ${P3}${P4} and ${P2}${P3} are chords.`],
+                 id:[`<b>Jari-jari</b> adalah garis dari titik pusat <b>O</b> ke satu titik pada lingkaran.`,
+                     `<b>${cor}</b> berawal di O dan berakhir di lingkaran.`,
+                     `${P1}${P2} adalah diameter (dua kali jari-jari), ${P3}${P4} dan ${P2}${P3} adalah tali busur.`]},
+      concept:{en:'Radius: centre → circle. Diameter: circle → through the centre → circle (= 2 radii). Chord: any line joining two points on the circle.',
+               id:'Jari-jari: pusat → lingkaran. Diameter: lingkaran → melalui pusat → lingkaran (= 2 jari-jari). Tali busur: garis yang menghubungkan dua titik pada lingkaran.'}};
+  },
+
+  dt_circle_blanks:()=>{
+    const [lt,al,variant,r]=uniqueGen('dt_circle_blanks',()=>[shuffA('ABCDEFGH'.split('')).slice(0,4).join(''),pickA([0,0,10,20,-10,-20,150]),pickA(['centre','radius','diam','equal','twice','half']),ri(3,12)]);
+    const[P1,P2,P3,P4]=lt.split('');
+    const b=pickA([70,80,90,100,110]), g=pickA([200,210,220,230,240]);
+    const pts={}; pts[P1]=al; pts[P2]=al+180; pts[P3]=al+b; pts[P4]=al+g;
+    const svg=circleDiagram(pts,[[P1,P2],['O',P3],['O',P4]]);
+    const T={centre:{en:'centre',id:'titik pusat'},radius:{en:'radius',id:'jari-jari'},diameter:{en:'diameter',id:'diameter'},circumference:{en:'circumference',id:'keliling lingkaran'},chord:{en:'chord',id:'tali busur'}};
+    const note={en:`<i>${P1}${P2} is a straight line.</i>`,id:`<i>${P1}${P2} adalah garis lurus.</i>`};
+    let text,cor,wrongs,steps,concept,useT=true;
+    if(variant==='centre'){
+      text={en:`Fill in the blank. Point <b>O</b> is the ___ of the circle.`,id:`Isilah titik-titik. Titik <b>O</b> adalah ___ lingkaran.`};
+      cor=T.centre; wrongs=[T.radius,T.diameter,T.circumference];
+      steps={en:[`O is the point in the middle, the same distance from every point on the circle.`,`So O is the <b>centre</b>.`],id:[`O adalah titik di tengah, jaraknya sama ke setiap titik pada lingkaran.`,`Jadi O adalah <b>titik pusat</b>.`]};
+      concept={en:'The centre is the middle point of a circle. All points on the circle are the same distance from it.',id:'Titik pusat adalah titik tengah lingkaran. Semua titik pada lingkaran berjarak sama darinya.'};
+    } else if(variant==='radius'){
+      text={en:`Fill in the blank. Line <b>O${P3}</b> is the ___ of the circle.`,id:`Isilah titik-titik. Garis <b>O${P3}</b> adalah ___ lingkaran.`};
+      cor=T.radius; wrongs=[T.diameter,T.centre,T.circumference];
+      steps={en:[`O${P3} runs from the centre O to a point on the circle.`,`That is a <b>radius</b>.`],id:[`O${P3} berjalan dari pusat O ke satu titik pada lingkaran.`,`Itu adalah <b>jari-jari</b>.`]};
+      concept={en:'Radius = centre to the circle.',id:'Jari-jari = dari pusat ke lingkaran.'};
+    } else if(variant==='diam'){
+      text={en:`Fill in the blank. Line <b>${P1}${P2}</b> is the ___ of the circle.`,id:`Isilah titik-titik. Garis <b>${P1}${P2}</b> adalah ___ lingkaran.`};
+      cor=T.diameter; wrongs=[T.radius,T.circumference,T.centre];
+      steps={en:[`${P1}${P2} is a straight line through the centre O, with both ends on the circle.`,`That is the <b>diameter</b>.`],id:[`${P1}${P2} adalah garis lurus melalui pusat O dengan kedua ujung di lingkaran.`,`Itu adalah <b>diameter</b>.`]};
+      concept={en:'Diameter = a straight line through the centre, from one side of the circle to the other.',id:'Diameter = garis lurus melalui pusat, dari satu sisi lingkaran ke sisi lainnya.'};
+    } else if(variant==='equal'){
+      useT=false;
+      text={en:`Which group has <b>all</b> the lines that are equal in length to line <b>O${P3}</b>?`,id:`Kelompok manakah yang berisi <b>semua</b> garis yang panjangnya sama dengan garis <b>O${P3}</b>?`};
+      cor=`O${P1}, O${P2} and O${P4}`;
+      wrongs=[`${P1}${P2}, O${P1} and O${P4}`,`${P1}${P2} and O${P4}`,`O${P4} only`];
+      steps={en:[`O${P3} is a radius, and every radius of a circle has the same length.`,`The other radii are O${P1}, O${P2} and O${P4}.`,`${P1}${P2} is a diameter — it is <b>twice</b> as long.`],id:[`O${P3} adalah jari-jari, dan semua jari-jari pada satu lingkaran sama panjang.`,`Jari-jari lainnya adalah O${P1}, O${P2} dan O${P4}.`,`${P1}${P2} adalah diameter — panjangnya <b>dua kali</b> lipat.`]};
+      concept={en:'All radii of the same circle are equal. The diameter is 2 × radius.',id:'Semua jari-jari pada lingkaran yang sama sama panjang. Diameter = 2 × jari-jari.'};
+    } else if(variant==='twice'){
+      useT=false;
+      text={en:`${note.en} If line <b>O${P4} = ${r} cm</b>, then line ${P1}${P2} = ___ cm.`,id:`${note.id} Jika garis <b>O${P4} = ${r} cm</b>, maka garis ${P1}${P2} = ___ cm.`};
+      cor=String(2*r); wrongs=[String(r),String(r+2),String(3*r),fmtN(r/2)];
+      steps={en:[`O${P4} is a radius = ${r} cm.`,`${P1}${P2} is the diameter = 2 × radius`,`= 2 × ${r} = <b>${2*r} cm</b>`],id:[`O${P4} adalah jari-jari = ${r} cm.`,`${P1}${P2} adalah diameter = 2 × jari-jari`,`= 2 × ${r} = <b>${2*r} cm</b>`]};
+      concept={en:'Diameter = 2 × radius.',id:'Diameter = 2 × jari-jari.'};
+    } else {
+      useT=false;
+      text={en:`${note.en} If line <b>${P1}${P2} = ${2*r} cm</b>, then line O${P3} = ___ cm.`,id:`${note.id} Jika garis <b>${P1}${P2} = ${2*r} cm</b>, maka garis O${P3} = ___ cm.`};
+      cor=String(r); wrongs=[String(2*r),String(4*r),String(2*r-2),String(r+3)];
+      steps={en:[`${P1}${P2} is the diameter = ${2*r} cm.`,`O${P3} is a radius = diameter ÷ 2`,`= ${2*r} ÷ 2 = <b>${r} cm</b>`],id:[`${P1}${P2} adalah diameter = ${2*r} cm.`,`O${P3} adalah jari-jari = diameter ÷ 2`,`= ${2*r} ÷ 2 = <b>${r} cm</b>`]};
+      concept={en:'Radius = diameter ÷ 2.',id:'Jari-jari = diameter ÷ 2.'};
+    }
+    const res=useT?mkOptsT(cor,wrongs):mkOpts(cor,wrongs);
+    return{text,math:svg,isWord:true,opts:res.opts,ans:res.ans,steps,concept,_meta:{variant,r,lt,cor:useT?cor.en:cor}};
+  },
+
+  dt_square_circle:()=>{
+    const[variant,k]=uniqueGen('dt_square_circle',()=>{ const v=pickA(['find','find','perim','area']); return[v,v==='find'?ri(2,12):v==='perim'?ri(2,12):ri(2,10)]; });
+    const svgFor=(label)=>svgBox(190,190,`<rect x="20" y="20" width="150" height="150" fill="#eef4ff" stroke="${_NS}" stroke-width="2"/><circle cx="95" cy="95" r="75" fill="#ffffff" stroke="#1a1a2e" stroke-width="1.8"/>`+_txt(95,100,label,13));
+    if(variant==='find'){
+      const P=8*k, s=P/4, rad=s/2, d=s;
+      const pair=(a,b)=>({en:`${fmtN(a)} cm and ${fmtN(b)} cm`,id:`${fmtN(a)} cm dan ${fmtN(b)} cm`});
+      const{opts,ans}=mkOptsT(pair(rad,d),[pair(s,2*s),pair(rad+2,d+4),pair(rad*3,d*3),pair(rad+1,d+2),pair(rad*2,d*2+2),pair(d,rad)]);
+      return{text:{en:`The perimeter of the square below is <b>${P} cm</b>. Find the <b>radius</b> and the <b>diameter</b> of the circle.`,
+                   id:`Keliling persegi di bawah ini adalah <b>${P} cm</b>. Tentukan <b>jari-jari</b> dan <b>diameter</b> lingkaran.`},
+        math:svgFor('P = '+P+' cm'),isWord:true,opts,ans,_meta:{variant,P,rad,d},
+        steps:{en:[`Side of the square = perimeter ÷ 4 = ${P} ÷ 4 = ${s} cm.`,`The circle touches all four sides, so its <b>diameter = the side = ${d} cm</b>.`,`Radius = ${d} ÷ 2 = <b>${rad} cm</b>.`],
+               id:[`Sisi persegi = keliling ÷ 4 = ${P} ÷ 4 = ${s} cm.`,`Lingkaran menyentuh keempat sisi, jadi <b>diameter = sisi = ${d} cm</b>.`,`Jari-jari = ${d} ÷ 2 = <b>${rad} cm</b>.`]},
+        concept:{en:'A circle that fits exactly inside a square has a diameter equal to the side of the square.',id:'Lingkaran yang pas di dalam persegi memiliki diameter sama dengan sisi persegi.'}};
+    }
+    if(variant==='perim'){
+      const rad=k, s=2*rad, P=4*s;
+      const{opts,ans}=mkOpts(String(P),padNum(P,[4*rad,2*rad,16*rad,6*rad]).map(String));
+      return{text:{en:`A circle with a <b>radius of ${rad} cm</b> fits exactly inside a square. What is the <b>perimeter</b> of the square (in cm)?`,
+                   id:`Sebuah lingkaran dengan <b>jari-jari ${rad} cm</b> pas berada di dalam sebuah persegi. Berapa <b>keliling</b> persegi itu (dalam cm)?`},
+        math:svgFor('r = '+rad+' cm'),isWord:true,opts,ans,_meta:{variant,rad,P},
+        steps:{en:[`Diameter = 2 × ${rad} = ${s} cm.`,`The circle touches all sides, so the side of the square = ${s} cm.`,`Perimeter = 4 × ${s} = <b>${P} cm</b>.`],
+               id:[`Diameter = 2 × ${rad} = ${s} cm.`,`Lingkaran menyentuh semua sisi, jadi sisi persegi = ${s} cm.`,`Keliling = 4 × ${s} = <b>${P} cm</b>.`]},
+        concept:{en:'Side of the square = diameter of the circle = 2 × radius. Perimeter = 4 × side.',id:'Sisi persegi = diameter lingkaran = 2 × jari-jari. Keliling = 4 × sisi.'}};
+    }
+    const D=2*k, A=D*D;
+    const{opts,ans}=mkOpts(A+' cm²',padNum(A,[2*D,4*D,D*D/2,D*D*2,D]).map(x=>fmtN(x)+' cm²'));
+    return{text:{en:`A circle with a <b>diameter of ${D} cm</b> fits exactly inside a square. What is the <b>area</b> of the square?`,
+                 id:`Sebuah lingkaran dengan <b>diameter ${D} cm</b> pas berada di dalam sebuah persegi. Berapa <b>luas</b> persegi itu?`},
+      math:svgFor('d = '+D+' cm'),isWord:true,opts,ans,_meta:{variant,D,A},
+      steps:{en:[`The circle touches all four sides, so the side of the square = the diameter = ${D} cm.`,`Area of a square = side × side`,`= ${D} × ${D} = <b>${A} cm²</b>.`],
+             id:[`Lingkaran menyentuh keempat sisi, jadi sisi persegi = diameter = ${D} cm.`,`Luas persegi = sisi × sisi`,`= ${D} × ${D} = <b>${A} cm²</b>.`]},
+      concept:{en:'Side of the square = diameter of the circle. Area = side × side.',id:'Sisi persegi = diameter lingkaran. Luas = sisi × sisi.'}};
+  },
+
+  dt_compass_rings:()=>{
+    const[r1,gap,variant]=uniqueGen('dt_compass_rings',()=>[ri(2,7),ri(1,4),pickA(['big','small','gap'])]);
+    const r2=r1+gap, sc=Math.min(14,115/r2), cx=130, cy=130;
+    let o=`<circle cx="${cx}" cy="${cy}" r="${(r2*sc).toFixed(1)}" fill="#eef4ff" stroke="${_NS}" stroke-width="1.8"/><circle cx="${cx}" cy="${cy}" r="${(r1*sc).toFixed(1)}" fill="#ffffff" stroke="${_NS}" stroke-width="1.8"/>`;
+    o+=`<line x1="${cx}" y1="${cy}" x2="${(cx+r1*sc).toFixed(1)}" y2="${cy}" stroke="#d63031" stroke-width="2"/>`+_txt(cx+r1*sc/2,cy+15,r1+' cm',12,'#d63031');
+    const a=-0.8, ex2=cx+r2*sc*Math.cos(a), ey2=cy+r2*sc*Math.sin(a);
+    o+=`<line x1="${cx}" y1="${cy}" x2="${ex2.toFixed(1)}" y2="${ey2.toFixed(1)}" stroke="#1a1a2e" stroke-width="2"/>`+_txt(cx+r2*sc*0.55*Math.cos(a)+6,cy+r2*sc*0.55*Math.sin(a)-6,r2+' cm',12)+`<circle cx="${cx}" cy="${cy}" r="3" fill="#1a1a2e"/>`;
+    let cor,wrongs,qen,qid,sen,sid;
+    if(variant==='big'){ cor=2*r2; wrongs=[r2,2*r1,r1+r2,r2+r1+gap]; qen='the <b>diameter of the larger circle</b>'; qid='<b>diameter lingkaran yang besar</b>'; sen=[`Radius of the larger circle = ${r2} cm.`,`Diameter = 2 × ${r2} = <b>${2*r2} cm</b>.`]; sid=[`Jari-jari lingkaran besar = ${r2} cm.`,`Diameter = 2 × ${r2} = <b>${2*r2} cm</b>.`]; }
+    else if(variant==='small'){ cor=2*r1; wrongs=[r1,2*r2,r1+r2,r2-r1]; qen='the <b>diameter of the smaller circle</b>'; qid='<b>diameter lingkaran yang kecil</b>'; sen=[`Radius of the smaller circle = ${r1} cm.`,`Diameter = 2 × ${r1} = <b>${2*r1} cm</b>.`]; sid=[`Jari-jari lingkaran kecil = ${r1} cm.`,`Diameter = 2 × ${r1} = <b>${2*r1} cm</b>.`]; }
+    else { cor=gap; wrongs=[r1,r2,r1+r2,2*gap]; qen='the <b>width of the ring</b> between the two circles'; qid='<b>lebar cincin</b> di antara kedua lingkaran'; sen=[`Both circles share the same centre.`,`Width of the ring = bigger radius − smaller radius`,`= ${r2} − ${r1} = <b>${gap} cm</b>.`]; sid=[`Kedua lingkaran memiliki pusat yang sama.`,`Lebar cincin = jari-jari besar − jari-jari kecil`,`= ${r2} − ${r1} = <b>${gap} cm</b>.`]; }
+    const{opts,ans}=mkOpts(String(cor),padNum(cor,wrongs).map(String));
+    return{text:{en:`Using a compass, Hana draws two circles with the <b>same centre</b>. The smaller circle has a radius of <b>${r1} cm</b> and the larger circle a radius of <b>${r2} cm</b>. What is ${qen} (in cm)?`,
+                 id:`Dengan jangka, Hana menggambar dua lingkaran yang <b>berpusat sama</b>. Lingkaran kecil berjari-jari <b>${r1} cm</b> dan lingkaran besar berjari-jari <b>${r2} cm</b>. Berapa ${qid} (dalam cm)?`},
+      math:svgBox(260,260,o),isWord:true,opts,ans,_meta:{r1,r2,variant,cor},
+      steps:{en:sen,id:sid},
+      concept:{en:'Circles drawn with the same centre are concentric. Diameter = 2 × radius.',id:'Lingkaran dengan pusat yang sama disebut lingkaran sepusat. Diameter = 2 × jari-jari.'}};
+  },
+
+  dt_quad_riddle:()=>{
+    const SH={Square:{en:'Square',id:'Persegi'},Rectangle:{en:'Rectangle',id:'Persegi panjang'},Rhombus:{en:'Rhombus',id:'Belah ketupat'},Parallelogram:{en:'Parallelogram',id:'Jajar genjang'},Trapezium:{en:'Trapezium',id:'Trapesium'},Kite:{en:'Kite',id:'Layang-layang'}};
+    const BANK=[
+      {ans:'Parallelogram',pool:['Square','Rectangle','Rhombus','Trapezium','Kite'],why:{en:'Opposite sides parallel and equal, but not all sides equal and no right angles.',id:'Sisi berhadapan sejajar dan sama panjang, tetapi tidak semua sisi sama dan tidak ada sudut siku-siku.'},
+       clues:[{en:`I have four sides. My opposite angles and sides are equal. I can be split into a rectangle and two triangles. My sides are not all the same length. What shape am I?`,id:`Aku punya empat sisi. Sudut dan sisi yang berhadapan sama besar. Aku bisa dibagi menjadi sebuah persegi panjang dan dua segitiga. Sisi-sisiku tidak semuanya sama panjang. Aku bangun apa?`},
+              {en:`I have two pairs of parallel sides. My opposite sides are equal, but I have no right angles and my sides are not all the same length. What shape am I?`,id:`Aku punya dua pasang sisi sejajar. Sisi yang berhadapan sama panjang, tetapi aku tidak punya sudut siku-siku dan sisi-sisiku tidak semuanya sama panjang. Aku bangun apa?`},
+              {en:`Slide the top of a rectangle sideways and you get me. I have two pairs of parallel sides, equal opposite angles, and no right angles. My sides are not all equal. What shape am I?`,id:`Geser bagian atas sebuah persegi panjang ke samping, maka jadilah aku. Aku punya dua pasang sisi sejajar, sudut berhadapan sama besar, dan tidak ada sudut siku-siku. Sisi-sisiku tidak semuanya sama panjang. Aku bangun apa?`},
+              {en:`My opposite sides are parallel and equal in length. My neighbouring sides are different lengths, and I have no right angles. What shape am I?`,id:`Sisi-sisiku yang berhadapan sejajar dan sama panjang. Sisi yang bersebelahan berbeda panjang, dan aku tidak punya sudut siku-siku. Aku bangun apa?`}]},
+      {ans:'Rectangle',pool:['Square','Rhombus','Trapezium','Kite'],why:{en:'Four right angles, opposite sides equal, neighbouring sides different.',id:'Empat sudut siku-siku, sisi berhadapan sama, sisi bersebelahan berbeda panjang.'},
+       clues:[{en:`I have four sides and four right angles. My opposite sides are equal, but my neighbouring sides are different lengths. What shape am I?`,id:`Aku punya empat sisi dan empat sudut siku-siku. Sisi yang berhadapan sama panjang, tetapi sisi yang bersebelahan berbeda panjang. Aku bangun apa?`},
+              {en:`All four of my angles are 90°. Two of my sides are long and two are short. What shape am I?`,id:`Keempat sudutku 90°. Dua sisiku panjang dan dua sisiku pendek. Aku bangun apa?`},
+              {en:`My opposite sides are equal and parallel and every corner is a right angle. My neighbouring sides are not the same length. What shape am I?`,id:`Sisi yang berhadapan sama panjang dan sejajar, dan semua sudutku siku-siku. Sisi yang bersebelahan tidak sama panjang. Aku bangun apa?`},
+              {en:`A door and a book cover both look like me. I have four right angles but my four sides are not all equal. What shape am I?`,id:`Daun pintu dan sampul buku berbentuk seperti aku. Aku punya empat sudut siku-siku tetapi keempat sisiku tidak semuanya sama. Aku bangun apa?`}]},
+      {ans:'Rhombus',pool:['Square','Rectangle','Trapezium','Kite'],why:{en:'Four equal sides but no right angles.',id:'Empat sisi sama panjang tetapi tidak ada sudut siku-siku.'},
+       clues:[{en:`All four of my sides are equal, but none of my angles is a right angle. My opposite angles are equal. What shape am I?`,id:`Keempat sisiku sama panjang, tetapi tidak ada sudutku yang siku-siku. Sudut yang berhadapan sama besar. Aku bangun apa?`},
+              {en:`I look like a square that has been pushed over. I have four equal sides and my diagonals cross at right angles, but my angles are not 90°. What shape am I?`,id:`Aku seperti persegi yang miring. Aku punya empat sisi sama panjang dan diagonalku berpotongan tegak lurus, tetapi sudutku bukan 90°. Aku bangun apa?`},
+              {en:`I have four sides of equal length and two pairs of parallel sides. My angles are not right angles. What shape am I?`,id:`Aku punya empat sisi sama panjang dan dua pasang sisi sejajar. Sudut-sudutku bukan sudut siku-siku. Aku bangun apa?`},
+              {en:`Both my diagonals cut each other at right angles, and all four of my sides are equal. I am not a square because my corners are not right angles. What shape am I?`,id:`Kedua diagonalku berpotongan tegak lurus dan keempat sisiku sama panjang. Aku bukan persegi karena sudutku tidak siku-siku. Aku bangun apa?`}]},
+      {ans:'Trapezium',pool:['Square','Rectangle','Rhombus','Parallelogram','Kite'],why:{en:'Exactly one pair of parallel sides.',id:'Tepat satu pasang sisi sejajar.'},
+       clues:[{en:`I have four sides. I have exactly one pair of parallel sides. What shape am I?`,id:`Aku punya empat sisi. Aku punya tepat satu pasang sisi sejajar. Aku bangun apa?`},
+              {en:`Two of my sides are parallel and the other two sides are not. What shape am I?`,id:`Dua sisiku sejajar dan dua sisi yang lain tidak sejajar. Aku bangun apa?`},
+              {en:`I have four sides. Only the top and bottom sides are parallel, and the two slanted sides are not. What shape am I?`,id:`Aku punya empat sisi. Hanya sisi atas dan bawah yang sejajar, sedangkan dua sisi miringnya tidak. Aku bangun apa?`},
+              {en:`I have one pair of parallel sides and one pair of sides that are NOT parallel. What shape am I?`,id:`Aku punya satu pasang sisi sejajar dan satu pasang sisi yang TIDAK sejajar. Aku bangun apa?`}]},
+      {ans:'Kite',pool:['Square','Rectangle','Rhombus','Parallelogram','Trapezium'],why:{en:'Two pairs of equal neighbouring sides and no parallel sides.',id:'Dua pasang sisi bersebelahan sama panjang dan tidak ada sisi sejajar.'},
+       clues:[{en:`I have four sides. I have two pairs of equal sides that sit next to each other. I have no parallel sides. What shape am I?`,id:`Aku punya empat sisi. Aku punya dua pasang sisi sama panjang yang bersebelahan. Aku tidak punya sisi sejajar. Aku bangun apa?`},
+              {en:`I look like the toy that flies in the sky on a string. I have two pairs of equal neighbouring sides and no parallel sides. What shape am I?`,id:`Aku mirip mainan yang terbang di langit dengan benang. Aku punya dua pasang sisi bersebelahan yang sama panjang dan tidak punya sisi sejajar. Aku bangun apa?`},
+              {en:`I have four sides but none of them are parallel. The two shorter sides are equal and the two longer sides are equal, and equal sides sit next to each other. What shape am I?`,id:`Aku punya empat sisi tetapi tidak ada yang sejajar. Dua sisi pendekku sama panjang dan dua sisi panjangku sama panjang, dan sisi yang sama letaknya bersebelahan. Aku bangun apa?`},
+              {en:`One of my diagonals cuts the other in half at a right angle, but my opposite sides are not equal or parallel. What shape am I?`,id:`Salah satu diagonalku membagi dua diagonal yang lain secara tegak lurus, tetapi sisi yang berhadapan tidak sama panjang dan tidak sejajar. Aku bangun apa?`}]},
+    ];
+    const[bi,ci]=uniqueGen('dt_quad_riddle',()=>[ri(0,BANK.length-1),ri(0,3)]);
+    const e=BANK[bi], wr=shuffA(e.pool).slice(0,3);
+    const{opts,ans}=mkOptsT(SH[e.ans],wr.map(w=>SH[w]));
+    return{text:e.clues[ci],math:null,isWord:true,opts,ans,_meta:{ans:e.ans,wr},
+      steps:{en:[`Match every clue with the shapes in the list.`,`${e.why.en}`,`The shape is a <b>${SH[e.ans].en.toLowerCase()}</b>.`],
+             id:[`Cocokkan setiap petunjuk dengan bangun-bangun pada pilihan.`,`${e.why.id}`,`Bangun itu adalah <b>${SH[e.ans].id.toLowerCase()}</b>.`]},
+      concept:{en:'Learn each quadrilateral by its sides: parallel pairs, equal sides and right angles.',id:'Kenali setiap segiempat dari sisinya: pasangan sejajar, sisi yang sama panjang, dan sudut siku-siku.'}};
+  },
+
+  // ══════════════════════════════════════════════════════════
+  // CHAPTER 17 — Daily Test E: Angles, Triangles & Area
+  // ══════════════════════════════════════════════════════════
+  dt_protractor:()=>{
+    const[type,theta]=uniqueGen('dt_protractor',()=>{
+      const t=pickA(['std','std','reflex']);
+      return[t,t==='std'?5*ri(5,31):5*ri(37,67)];     // 25–155°  or  185–335°
+    });
+    const std=type==='std';
+    const wr=std?[180-theta,theta+10,theta-10,180-theta+10,theta+20]:[360-theta,theta-180,180,theta+10,theta-10];
+    const{opts,ans}=mkOpts(theta+'°',wr.filter(v=>v>0&&v!==theta).map(v=>v+'°'));
+    return{text:{en:`Find the size of the angle marked by the red arc. <i>(The scale starts at 0° on the baseline and counts up anticlockwise.)</i>`,
+                 id:`Tentukan besar sudut yang ditandai busur merah. <i>(Skala dimulai dari 0° pada garis dasar dan bertambah berlawanan arah jarum jam.)</i>`},
+      math:protractorSVG(theta),isWord:true,opts,ans,_meta:{theta},
+      steps:{en:[`Put the 0° mark on the baseline (the ray on the right).`,`Follow the red arc anticlockwise until you reach the other ray.`,
+                 std?`The ray points at <b>${theta}°</b>. The angle is less than 180°, so read the first number you meet.`:`The arc goes past the straight line (180°), so the angle is <b>more than 180°</b> — a reflex angle: <b>${theta}°</b>.`,
+                 std?`(${180-theta}° is the angle on the other scale — it measures from the wrong side.)`:`(${360-theta}° is the small angle on the other side of the rays.)`],
+             id:[`Letakkan tanda 0° pada garis dasar (sinar di sebelah kanan).`,`Ikuti busur merah berlawanan arah jarum jam sampai ke sinar yang lain.`,
+                 std?`Sinar menunjuk <b>${theta}°</b>. Sudutnya kurang dari 180°, jadi baca angka pertama yang kamu temui.`:`Busur melewati garis lurus (180°), jadi sudutnya <b>lebih dari 180°</b> — sudut refleks: <b>${theta}°</b>.`,
+                 std?`(${180-theta}° adalah angka dari skala sebelah lain — itu diukur dari sisi yang salah.)`:`(${360-theta}° adalah sudut kecil di sisi lain kedua sinar.)`]},
+      concept:{en:'Angles on a straight line add up to 180°, and a full turn is 360°. A reflex angle is bigger than 180°.',id:'Sudut pada garis lurus berjumlah 180°, satu putaran penuh 360°. Sudut refleks lebih besar dari 180°.'}};
+  },
+
+  dt_isosceles:()=>{
+    const[variant,v]=uniqueGen('dt_isosceles',()=>{ const vr=pickA(['apex','apex','base']); return[vr,vr==='apex'?ri(35,80):2*ri(15,55)]; });
+    const bAng=variant==='apex'?v:(180-v)/2, apex=variant==='apex'?180-2*v:v;
+    const tb=Math.tan(bAng*Math.PI/180), Wd=Math.min(190,2*130/tb), Ht=(Wd/2)*tb, x0=15+(190-Wd)/2, yb=Ht+25;
+    const A=[x0,yb], B=[x0+Wd,yb], C=[x0+Wd/2,yb-Ht];
+    let o=_poly([A,B,C],'#e9f0ff');
+    [[A,C],[B,C]].forEach(([s,t])=>{ const m=[(s[0]+t[0])/2,(s[1]+t[1])/2], d=[t[0]-s[0],t[1]-s[1]], l=Math.hypot(...d), n=[-d[1]/l,d[0]/l];
+      o+=`<line x1="${(m[0]-n[0]*6).toFixed(1)}" y1="${(m[1]-n[1]*6).toFixed(1)}" x2="${(m[0]+n[0]*6).toFixed(1)}" y2="${(m[1]+n[1]*6).toFixed(1)}" stroke="#d63031" stroke-width="2.2"/>`; });
+    if(variant==='apex'){ o+=_txt(A[0]+26,A[1]-6,bAng+'°',12,'#0984e3')+_txt(C[0],C[1]+24,'p',15,'#d63031'); }
+    else { o+=_txt(C[0],C[1]+26,apex+'°',12,'#0984e3')+_txt(A[0]+26,A[1]-6,'q',15,'#d63031'); }
+    const cor=variant==='apex'?apex:bAng;
+    const wr=variant==='apex'?[bAng,2*bAng,180-bAng,90-bAng,apex+10]:[180-apex,apex,90+apex/2,90-apex,apex/2];
+    const{opts,ans}=mkOpts(cor+'°',padNum(cor,wr).map(x=>fmtN(x)+'°'));
+    return{text:{en:`The diagram shows an <b>isosceles triangle</b> (the two red marks show the equal sides). Find angle <b>${variant==='apex'?'p':'q'}</b>.`,
+                 id:`Gambar menunjukkan sebuah <b>segitiga sama kaki</b> (dua tanda merah menunjukkan sisi yang sama panjang). Tentukan sudut <b>${variant==='apex'?'p':'q'}</b>.`},
+      math:svgBox(220,Math.ceil(yb+14),o),isWord:true,opts,ans,_meta:{variant,bAng,apex,cor},
+      steps:variant==='apex'?{en:[`Equal sides mean equal base angles: both base angles are ${bAng}°.`,`Angles in a triangle add up to 180°.`,`p = 180° − ${bAng}° − ${bAng}° = 180° − ${2*bAng}° = <b>${apex}°</b>`],
+                                  id:[`Sisi sama panjang berarti kedua sudut alas sama besar: keduanya ${bAng}°.`,`Jumlah sudut segitiga adalah 180°.`,`p = 180° − ${bAng}° − ${bAng}° = 180° − ${2*bAng}° = <b>${apex}°</b>`]}
+                              :{en:[`The top angle is ${apex}° and the two base angles are equal.`,`The two base angles together = 180° − ${apex}° = ${180-apex}°.`,`q = ${180-apex}° ÷ 2 = <b>${bAng}°</b>`],
+                                id:[`Sudut puncak ${apex}° dan kedua sudut alas sama besar.`,`Kedua sudut alas bersama-sama = 180° − ${apex}° = ${180-apex}°.`,`q = ${180-apex}° ÷ 2 = <b>${bAng}°</b>`]},
+      concept:{en:'Isosceles triangle: two equal sides, so the two angles opposite them are equal. Angles add up to 180°.',id:'Segitiga sama kaki: dua sisi sama panjang, sehingga dua sudut di seberangnya sama besar. Jumlah sudut 180°.'}};
+  },
+
+  dt_third_angle:()=>{
+    const[a,b,right,perm]=uniqueGen('dt_third_angle',()=>{ const rt=Math.random()<0.3; return[ri(20,70),rt?90:ri(25,85),rt?1:0,shuffA(['A','B','C']).join('')]; });
+    const[nX,nY,nZ]=perm.split(''), c=180-a-b;
+    const L=190, sinc=Math.sin(c*Math.PI/180), zx=L*Math.sin(b*Math.PI/180)/sinc;
+    const X=[0,0], Y=[L,0], Z=[zx*Math.cos(a*Math.PI/180),-zx*Math.sin(a*Math.PI/180)];
+    const sc=Math.min(1,125/Math.abs(Z[1]),250/Math.max(L,Math.abs(Z[0]),L-Z[0]));
+    const ox=Math.max(35,35-Math.min(0,Z[0])*sc), oy=Math.abs(Z[1])*sc+30;
+    const T=p=>[ox+p[0]*sc,oy+p[1]*sc], tx=T(X), ty=T(Y), tz=T(Z);
+    const W=Math.ceil(Math.max(tx[0],ty[0],tz[0])+40), H=Math.ceil(oy+35);
+    let o=_poly([tx,ty,tz],'#e9f0ff');
+    o+=_txt(tx[0]-14,tx[1]+4,nX,15)+_txt(ty[0]+14,ty[1]+4,nY,15)+_txt(tz[0],tz[1]-9,nZ,15);
+    o+=_txt(tx[0]+34,tx[1]-6,a+'°',12,'#0984e3');
+    if(right) o+=`<polyline points="${ty[0]-12},${ty[1]} ${ty[0]-12},${ty[1]-12} ${ty[0]},${ty[1]-12}" fill="none" stroke="#1a1a2e" stroke-width="1.6"/>`;
+    else o+=_txt(ty[0]-34,ty[1]-6,b+'°',12,'#0984e3');
+    o+=_txt(tz[0],tz[1]+26,'?',15,'#d63031');
+    const wr=[a+b,180-a,180-b,360-a-b,90-a].filter(x=>x>0&&x!==c);
+    const{opts,ans}=mkOpts(c+'°',wr.map(x=>x+'°'));
+    return{text:{en:`Find angle <b>${nZ}</b>${right?` (the small square shows a right angle at ${nY})`:''}. <i>(Not drawn to scale.)</i>`,
+                 id:`Tentukan besar sudut <b>${nZ}</b>${right?` (kotak kecil menandakan sudut siku-siku di ${nY})`:''}. <i>(Gambar tidak sesuai skala.)</i>`},
+      math:svgBox(W,H,o),isWord:true,opts,ans,_meta:{a,b,c,right},
+      steps:{en:[`The angles in a triangle add up to 180°.`,`The two known angles: ${a}° + ${b}° = ${a+b}°.`,`${nZ} = 180° − ${a+b}° = <b>${c}°</b>`],
+             id:[`Jumlah sudut dalam segitiga adalah 180°.`,`Dua sudut yang diketahui: ${a}° + ${b}° = ${a+b}°.`,`${nZ} = 180° − ${a+b}° = <b>${c}°</b>`]},
+      concept:{en:'Angles in a triangle add up to 180°. Subtract the two angles you know.',id:'Jumlah sudut dalam segitiga adalah 180°. Kurangkan dua sudut yang sudah diketahui.'}};
+  },
+
+  dt_rect_length:()=>{
+    const[L,b]=uniqueGen('dt_rect_length',()=>{ let l,w; do{ w=ri(5,15); l=ri(10,36); }while(l<=w||l*w>450); return[l,w]; });
+    const A=L*b;
+    const{opts,ans}=mkOpts(String(L),[String(b),String(2*L),String(A-b),String(L+b),String(A/2)]);
+    const sc=Math.min(8,200/L,110/b), w=L*sc, h=b*sc;
+    const o=_rect(56,26,w,h,'#dff3e6')+_txt(56+w/2,17,'length = ?',12,'#d63031')+_txt(56+w/2,26+h/2+4,'Area = '+A+' cm²',12)+_txt(51,26+h/2+4,b+' cm',12,'#0984e3','end');
+    return{text:{en:`Find the <b>length</b> of the rectangle with a breadth of <b>${b} cm</b>. The area of the rectangle is <b>${A} cm²</b>.`,
+                 id:`Tentukan <b>panjang</b> persegi panjang yang lebarnya <b>${b} cm</b>. Luas persegi panjang itu adalah <b>${A} cm²</b>.`},
+      math:svgBox(Math.ceil(w+80),Math.ceil(h+40),o),isWord:true,opts,ans,_meta:{L,b,A},
+      steps:{en:[`Area = length × breadth.`,`${A} = length × ${b}`,`length = ${A} ÷ ${b} = <b>${L} cm</b>`],id:[`Luas = panjang × lebar.`,`${A} = panjang × ${b}`,`panjang = ${A} ÷ ${b} = <b>${L} cm</b>`]},
+      concept:{en:'Area of a rectangle = length × breadth, so length = area ÷ breadth.',id:'Luas persegi panjang = panjang × lebar, jadi panjang = luas ÷ lebar.'}};
+  },
+
+  dt_compare_triangles:()=>{
+    const divs=n=>{ const r=[]; for(let i=2;i<=Math.min(18,n/2);i++) if(n%i===0&&n/i<=18&&n/i>=2) r.push([i,n/i]); return r; };
+    const gen=()=>{
+      const mode=pickA(['equal','equal','diff']), P=pickA([48,54,60,72,80,84,90,96,108]);
+      const d1=divs(P), tA=d1[ri(0,d1.length-1)].slice();
+      let tB;
+      if(mode==='equal'){
+        const d2=d1.filter(x=>!(x[0]===tA[0]&&x[1]===tA[1])&&!(x[0]===tA[1]&&x[1]===tA[0]));
+        tB=(d2.length?d2[ri(0,d2.length-1)]:[tA[1],tA[0]]).slice();
+      } else {
+        let t=0; do{ tB=[ri(3,16),ri(3,16)]; t++; }while(((tB[0]*tB[1])%2===1||Math.abs(tB[0]*tB[1]-P)<8)&&t<80);
+      }
+      return{tA,tB,sig:tA.join('x')+'|'+tB.join('x')};
+    };
+    const{tA,tB}=freshOf('dt_compare_triangles',gen);
+    const aA=tA[0]*tA[1]/2, aB=tB[0]*tB[1]/2;
+    const draw=(t,x0,name)=>{ const sc=Math.min(10,165/Math.max(t[0],t[1])), bw=t[0]*sc, hh=t[1]*sc, y0=hh+22;
+      return _poly([[x0,y0],[x0+bw,y0],[x0,y0-hh]],'#e9f0ff')+`<polyline points="${x0+12},${y0} ${x0+12},${y0-12} ${x0},${y0-12}" fill="none" stroke="#1a1a2e" stroke-width="1.4"/>`
+        +_txt(x0+bw/2,y0+16,t[0]+' cm',12)+_txt(x0-4,y0-hh/2,t[1]+' cm',12,'#0984e3','end')+_txt(x0+bw/3,y0+32,'Triangle '+name,12); };
+    const svg=svgBox(400,225,draw(tA,50,'A')+draw(tB,250,'B'));
+    const sA=n=>`Area of triangle A is ${n} cm²`, sB=n=>`Area of triangle B is ${n} cm²`;
+    const mk=(en,id)=>({en,id});
+    const gA=mk('Area of triangle A is greater than area of triangle B','Luas segitiga A lebih besar daripada luas segitiga B');
+    const gB=mk('Area of triangle B is greater than area of triangle A','Luas segitiga B lebih besar daripada luas segitiga A');
+    const nA=(n)=>mk(`Area of triangle A is ${n} cm²`,`Luas segitiga A adalah ${n} cm²`), nB=(n)=>mk(`Area of triangle B is ${n} cm²`,`Luas segitiga B adalah ${n} cm²`);
+    let cor,wrongs;
+    if(aA===aB){ cor=nB(aB); wrongs=[gA,gB,nA(tA[0]*tA[1])]; }
+    else if(aA>aB){ cor=gA; wrongs=[gB,nA(tA[0]*tA[1]),nB(tB[0]*tB[1])]; }
+    else { cor=gB; wrongs=[gA,nA(tA[0]*tA[1]),nB(tB[0]*tB[1])]; }
+    const{opts,ans}=mkOptsT(cor,wrongs);
+    return{text:{en:`Look at the two right-angled triangles below. Choose the <b>correct</b> sentence.`,id:`Perhatikan dua segitiga siku-siku di bawah ini. Pilih kalimat yang <b>benar</b>.`},
+      math:svg,isWord:true,opts,ans,_meta:{tA,tB,aA,aB},
+      steps:{en:[`Area of a triangle = ½ × base × height.`,`Triangle A: ½ × ${tA[0]} × ${tA[1]} = <b>${aA} cm²</b>.`,`Triangle B: ½ × ${tB[0]} × ${tB[1]} = <b>${aB} cm²</b>.`,aA===aB?`The areas are <b>equal</b>, so only the sentence "B is ${aB} cm²" is true.`:`${aA>aB?'A':'B'} is bigger, so "${aA>aB?'A':'B'} is greater" is the true sentence.`],
+             id:[`Luas segitiga = ½ × alas × tinggi.`,`Segitiga A: ½ × ${tA[0]} × ${tA[1]} = <b>${aA} cm²</b>.`,`Segitiga B: ½ × ${tB[0]} × ${tB[1]} = <b>${aB} cm²</b>.`,aA===aB?`Luasnya <b>sama</b>, jadi hanya kalimat "B adalah ${aB} cm²" yang benar.`:`${aA>aB?'A':'B'} lebih besar, jadi "${aA>aB?'A':'B'} lebih besar" adalah kalimat yang benar.`]},
+      concept:{en:'Triangles with different shapes can still have the same area. Do not forget the ½.',id:'Segitiga dengan bentuk berbeda bisa punya luas yang sama. Jangan lupa ½-nya.'}};
+  },
+
+  dt_quad_two_tri:()=>{
+    const[tri,sw,bc]=uniqueGen('dt_quad_two_tri',()=>[pickA([[3,4,5],[5,12,13],[8,15,17],[6,8,10],[9,12,15]]),pickA([0,1]),pickA([3,3.5,4,4.5,5,6,7,8])]);
+    const[ab,ad,bd]=sw?[tri[1],tri[0],tri[2]]:tri;
+    const area1=ab*ad/2, area2=bc*bd/2, total=area1+area2;
+    const A=[0,0], D=[ad,0], B=[0,ab], u=[ab/bd,ad/bd], C=[B[0]+bc*u[0],B[1]+bc*u[1]];
+    const xs=[A[0],D[0],B[0],C[0]], ys=[A[1],D[1],B[1],C[1]], mx=Math.min(...xs), my=Math.min(...ys), w=Math.max(...xs)-mx, h=Math.max(...ys)-my;
+    const sc=Math.min(18,210/w,170/h), T=p=>[45+(p[0]-mx)*sc,25+(h-(p[1]-my))*sc];
+    const tA=T(A), tB=T(B), tC=T(C), tD=T(D);
+    let o=_poly([tA,tB,tC,tD],'#e9f0ff')+`<line x1="${tB[0]}" y1="${tB[1]}" x2="${tD[0]}" y2="${tD[1]}" stroke="#7a86b8" stroke-width="1.5" stroke-dasharray="5 4"/>`;
+    const sq=(P0,d1,d2)=>{ const l1=Math.hypot(d1[0]-P0[0],d1[1]-P0[1]), l2=Math.hypot(d2[0]-P0[0],d2[1]-P0[1]);
+      const a1=[P0[0]+(d1[0]-P0[0])/l1*11,P0[1]+(d1[1]-P0[1])/l1*11], a2=[P0[0]+(d2[0]-P0[0])/l2*11,P0[1]+(d2[1]-P0[1])/l2*11], a3=[a1[0]+a2[0]-P0[0],a1[1]+a2[1]-P0[1]];
+      return `<polyline points="${a1[0].toFixed(1)},${a1[1].toFixed(1)} ${a3[0].toFixed(1)},${a3[1].toFixed(1)} ${a2[0].toFixed(1)},${a2[1].toFixed(1)}" fill="none" stroke="#1a1a2e" stroke-width="1.4"/>`; };
+    o+=sq(tA,tB,tD)+sq(tB,tC,tD);
+    o+=_txt(tA[0]-12,tA[1]+14,'A',14)+_txt(tB[0]-14,tB[1]+2,'B',14)+_txt(tC[0]+4,tC[1]-8,'C',14)+_txt(tD[0]+14,tD[1]+14,'D',14);
+    o+=_txt(tA[0]-6,(tA[1]+tB[1])/2,ab+' cm',12,'#0984e3','end')+_txt((tA[0]+tD[0])/2,tA[1]+17,ad+' cm',12,'#0984e3')+_txt((tB[0]+tD[0])/2+8,(tB[1]+tD[1])/2+18,bd+' cm',12,'#0984e3','start')+_txt((tB[0]+tC[0])/2-4,(tB[1]+tC[1])/2-10,fmtN(bc)+' cm',12,'#0984e3','end');
+    const wr=[area1,area2,ab*ad+bc*bd,area1+bc*bd,ab*ad/2+bc].map(fmtN);
+    const{opts,ans}=mkOpts(fmtN(total)+' cm²',wr.filter(x=>x!==fmtN(total)).map(x=>x+' cm²'));
+    return{text:{en:`Find the <b>area of quadrilateral ABCD</b>. Angles A and B (in triangle CBD) are right angles. Write the process.`,
+                 id:`Tentukan <b>luas segiempat ABCD</b>. Sudut A dan sudut B (pada segitiga CBD) adalah sudut siku-siku. Tuliskan caranya.`},
+      math:svgBox(Math.ceil(45+w*sc+60),Math.ceil(h*sc+60),o),isWord:true,opts,ans,_meta:{ab,ad,bd,bc,total},
+      steps:{en:[`Split ABCD along BD into two right-angled triangles.`,`Triangle ABD: ½ × ${ab} × ${ad} = ${fmtN(area1)} cm².`,`Triangle CBD: ½ × ${fmtN(bc)} × ${bd} = ${fmtN(area2)} cm².`,`Total = ${fmtN(area1)} + ${fmtN(area2)} = <b>${fmtN(total)} cm²</b>.`],
+             id:[`Bagi ABCD sepanjang BD menjadi dua segitiga siku-siku.`,`Segitiga ABD: ½ × ${ab} × ${ad} = ${fmtN(area1)} cm².`,`Segitiga CBD: ½ × ${fmtN(bc)} × ${bd} = ${fmtN(area2)} cm².`,`Jumlah = ${fmtN(area1)} + ${fmtN(area2)} = <b>${fmtN(total)} cm²</b>.`]},
+      concept:{en:'Split a compound shape into triangles and rectangles, find each area, then add them.',id:'Bagi bangun gabungan menjadi segitiga dan persegi panjang, hitung tiap luas, lalu jumlahkan.'}};
+  },
+
+  // ══════════════════════════════════════════════════════════
+  // CHAPTER 18 — Daily Test F: 3D Shapes & Nets
+  // ══════════════════════════════════════════════════════════
+  dt_net_cube:()=>{
+    let pick=null;
+    for(let t=0;t<30&&!pick;t++){
+      const variant=pickA(['not','is']), valid=shuffA(_HEX_VALID), inv=shuffA(_HEX_INVALID);
+      const chosen=variant==='not'?[valid[0],valid[1],valid[2],inv[0]]:[valid[0],inv[0],inv[1],inv[2]];
+      const sig=variant+chosen.map(_canon).sort().join('|');
+      if(seenValue('dt_net_cube',sig)&&t<25) continue;
+      rememberValue('dt_net_cube',sig);
+      pick={variant,chosen,oddIdx:variant==='not'?3:0};
+    }
+    const items=shuffA(pick.chosen.map((c,i)=>({c,odd:i===pick.oddIdx})));
+    const L=['A','B','C','D']; let ans='';
+    const optNets=[];
+    const opts=items.map((it,i)=>{
+      const cells=it.c.map(_TF[ri(0,7)]);
+      optNets.push(_normCells(cells));
+      if(it.odd) ans=L[i];
+      return{l:L[i],v:renderNet(netCells(cells,20),0,'4px auto')};
+    });
+    const bad=items.find(it=>it.odd&&pick.variant==='not')||items.find(it=>!it.odd);
+    const has2x2=c=>{ const s=new Set(c.map(p=>p.join(','))); return c.some(([x,y])=>s.has((x+1)+','+y)&&s.has(x+','+(y+1))&&s.has((x+1)+','+(y+1))); };
+    const longest=c=>{ let m=0; const s=new Set(c.map(p=>p.join(','))); c.forEach(([x,y])=>{ if(!s.has((x-1)+','+y)){ let n=0; while(s.has((x+n)+','+y)) n++; m=Math.max(m,n);} if(!s.has(x+','+(y-1))){ let n=0; while(s.has(x+','+(y+n))) n++; m=Math.max(m,n);} }); return m; };
+    const badC=bad.c, why=has2x2(badC)?{en:'it has a 2 × 2 block of squares — those four squares cannot fold into four different faces',id:'ia punya blok 2 × 2 persegi — keempat persegi itu tidak bisa terlipat menjadi empat sisi yang berbeda'}
+                       :longest(badC)>=5?{en:'five squares in a row wrap all the way round, so the 5th square lands on top of the 1st',id:'lima persegi berjajar akan melingkar penuh, sehingga persegi ke-5 menimpa persegi ke-1'}
+                       :{en:'when you fold it, two squares land on the same face and one face is left empty',id:'saat dilipat, dua persegi menimpa sisi yang sama dan satu sisi kosong'};
+    const isNot=pick.variant==='not';
+    return{text:isNot?{en:`Which of the following nets does <b>NOT</b> fold into a cube?`,id:`Jaring-jaring manakah yang <b>TIDAK</b> bisa dilipat menjadi kubus?`}
+                      :{en:`Which of the following nets <b>folds into a cube</b>?`,id:`Jaring-jaring manakah yang <b>bisa dilipat menjadi kubus</b>?`},
+      math:null,isWord:true,opts,ans,_meta:{nets:optNets,ans,isNot},
+      steps:{en:[`A cube has 6 square faces, so a net needs 6 squares that fold onto 6 <b>different</b> faces.`,`Imagine folding each net (or rolling a cube across it).`,
+                 `${isNot?'The odd one out':'The ones that fail'}: ${why.en}.`,`Answer: <b>${ans}</b>`],
+             id:[`Kubus punya 6 sisi persegi, jadi jaring-jaring butuh 6 persegi yang terlipat menjadi 6 sisi yang <b>berbeda</b>.`,`Bayangkan melipat setiap jaring-jaring (atau menggelindingkan kubus di atasnya).`,
+                 `${isNot?'Yang berbeda':'Yang gagal'}: ${why.id}.`,`Jawaban: <b>${ans}</b>`]},
+      concept:{en:'Good cube nets: a row of 4 with one square above and one below, 2-3-1, 2-2-2 or 3-3 stairs. Never a 2 × 2 block.',id:'Jaring-jaring kubus yang benar: 4 berjajar dengan satu di atas dan satu di bawah, pola 2-3-1, 2-2-2 atau 3-3 (tangga). Tidak pernah ada blok 2 × 2.'}};
+  },
+
+  dt_net_pyramid:()=>{
+    const[ord,s,r0,r1,r2,r3]=uniqueGen('dt_net_pyramid',()=>[shuffA(['V','1','2','3']).join(''),pickA([26,30,34]),ri(0,3),ri(0,3),ri(0,3),ri(0,3)]);
+    const th=s*0.95;
+    const tri=(x0,y0,kind)=>{
+      if(kind==='top') return _poly([[x0,y0],[x0+s,y0],[x0+s/2,y0-th]]);
+      if(kind==='bottom') return _poly([[x0,y0+s],[x0+s,y0+s],[x0+s/2,y0+s+th]]);
+      if(kind==='left') return _poly([[x0,y0],[x0,y0+s],[x0-th,y0+s/2]]);
+      return _poly([[x0+s,y0],[x0+s,y0+s],[x0+s+th,y0+s/2]]);
+    };
+    const build={
+      V:()=>netSqPyr(s),
+      '1':()=>{ const x0=5+th,y0=5+th; return{i:_rect(x0,y0,s,s)+tri(x0,y0,'top')+tri(x0,y0,'bottom')+tri(x0,y0,'left'),W:Math.ceil(s+2*th+10),H:Math.ceil(s+2*th+10)}; },
+      '2':()=>{ const x0=5+th,y0=5+th; return{i:_rect(x0,y0,s,s)+_rect(x0+s,y0,s,s)+tri(x0,y0,'top')+tri(x0+s,y0,'bottom')+tri(x0,y0,'left'),W:Math.ceil(2*s+2*th+10),H:Math.ceil(s+2*th+10)}; },
+      '3':()=>{ let o=''; for(let i=0;i<4;i++){ const x=5+i*s/2, y=5; o+=i%2===0?_poly([[x,y+th],[x+s,y+th],[x+s/2,y]]):_poly([[x,y],[x+s,y],[x+s/2,y+th]]); } return{i:o,W:Math.ceil(2.5*s+10),H:Math.ceil(th+10)}; },
+    };
+    const rots=[r0,r1,r2,r3], L=['A','B','C','D']; let ans='';
+    const opts=ord.split('').map((k,i)=>{ if(k==='V') ans=L[i]; return{l:L[i],v:renderNet(build[k](),rots[i],'4px auto')}; });
+    return{text:{en:`Which of the following nets <b>folds into a square-based pyramid</b>?`,id:`Jaring-jaring manakah yang <b>bisa dilipat menjadi limas segiempat</b>?`},
+      math:null,isWord:true,opts,ans,_meta:{ord,ans},
+      steps:{en:[`A square-based pyramid has <b>5 faces</b>: 1 square (the base) and 4 triangles (the sides).`,`Look for the net with exactly 1 square and 4 triangles, one triangle on each side of the square.`,`The others have too few triangles, two squares, or no square base at all.`,`Answer: <b>${ans}</b>`],
+             id:[`Limas segiempat punya <b>5 sisi</b>: 1 persegi (alas) dan 4 segitiga (sisi tegak).`,`Cari jaring-jaring dengan tepat 1 persegi dan 4 segitiga, satu segitiga di setiap sisi persegi.`,`Yang lain kekurangan segitiga, punya dua persegi, atau tidak punya alas persegi.`,`Jawaban: <b>${ans}</b>`]},
+      concept:{en:'Count the faces first: the right number of squares and triangles tells you the solid.',id:'Hitung dulu sisinya: jumlah persegi dan segitiga yang tepat menunjukkan bangun ruangnya.'}};
+  },
+
+  dt_net_solid:()=>{
+    const SOL=[
+      {k:'cube',en:'Cube',id:'Kubus',why:{en:'6 equal squares',id:'6 persegi yang sama besar'}},
+      {k:'cuboid',en:'Cuboid',id:'Balok',why:{en:'6 rectangles (opposite ones equal)',id:'6 persegi panjang (yang berhadapan sama)'}},
+      {k:'tprism',en:'Triangular prism',id:'Prisma segitiga',why:{en:'3 rectangles and 2 triangles',id:'3 persegi panjang dan 2 segitiga'}},
+      {k:'tpyr',en:'Triangular pyramid',id:'Limas segitiga',why:{en:'4 triangles',id:'4 segitiga'}},
+      {k:'spyr',en:'Square pyramid',id:'Limas segiempat',why:{en:'1 square and 4 triangles',id:'1 persegi dan 4 segitiga'}},
+      {k:'cyl',en:'Cylinder',id:'Tabung',why:{en:'1 rectangle and 2 circles',id:'1 persegi panjang dan 2 lingkaran'}},
+      {k:'cone',en:'Cone',id:'Kerucut',why:{en:'1 curved sector and 1 circle',id:'1 juring lengkung dan 1 lingkaran'}},
+    ];
+    const[ti,rk,dm]=uniqueGen('dt_net_solid',()=>[ri(0,6),ri(0,3),ri(0,5)]);
+    const T=SOL[ti], others=shuffA(SOL.filter((_,i)=>i!==ti)).slice(0,3);
+    let n;
+    if(T.k==='cube') n=netCells(pickA(_HEX_VALID).map(_TF[ri(0,7)]),24);
+    else if(T.k==='cuboid'){ const d=[[5,3,2],[5,4,2],[5,4,3],[4,3,2],[6,4,2],[6,3,2]][dm]; n=netCuboid(d[0],d[2],d[1],16); }
+    else if(T.k==='tprism') n=netTriPrism(3,4,5,4+(dm%4),15);
+    else if(T.k==='tpyr') n=netTriPyr(34+3*dm);
+    else if(T.k==='spyr') n=netSqPyr(30+2*dm);
+    else if(T.k==='cyl') n=netCylinder(1,2+dm%2,22+dm);
+    else n=netCone(1,20+dm);
+    const{opts,ans}=mkOptsT({en:T.en,id:T.id},others.map(o=>({en:o.en,id:o.id})));
+    return{text:{en:`Ari is folding the net below to form a 3D shape. What shape is it?`,id:`Ari melipat jaring-jaring di bawah ini menjadi bangun ruang. Bangun apakah itu?`},
+      math:renderNet(n,rk),isWord:true,opts,ans,_meta:{solid:T.en},
+      steps:{en:[`Count and name the faces of the net: ${T.why.en}.`,`That set of faces belongs to a <b>${T.en.toLowerCase()}</b>.`],
+             id:[`Hitung dan sebutkan bentuk sisi jaring-jaring: ${T.why.id}.`,`Kumpulan sisi itu milik <b>${T.id.toLowerCase()}</b>.`]},
+      concept:{en:'Name the solid from its faces: prisms have rectangles + two matching ends; pyramids have triangles; cylinders and cones have circles.',id:'Kenali bangun ruang dari sisinya: prisma punya persegi panjang + dua alas yang sama; limas punya segitiga; tabung dan kerucut punya lingkaran.'}};
+  },
+
+  dt_count_cubes:()=>{
+    const[R,C,flat]=uniqueGen('dt_count_cubes',()=>{ const r=ri(2,3), c=ri(2,3); return[r,c,gridOr(r,c,6,14,3).flat().join('')]; });
+    const g=[]; for(let r=0;r<R;r++) g.push(String(flat).slice(r*C,(r+1)*C).split('').map(Number));
+    const total=gridTotal(g);
+    const{opts,ans}=mkOpts(String(total)+' cubes',[total-1,total+1,total-2,total+2,total+3].filter(x=>x>0).map(x=>x+' cubes'));
+    return{text:{en:`How many cubes are there in the figure below? <i>(No cube is floating — count the hidden ones too.)</i>`,id:`Ada berapa kubus pada gambar di bawah ini? <i>(Tidak ada kubus yang melayang — hitung juga yang tersembunyi.)</i>`},
+      math:isoCubes(g,24),isWord:true,opts,ans,_meta:{g,total},
+      steps:{en:[`Count each stack from the back row to the front row (a stack stands on the floor, so it is solid underneath).`,...g.map((row,i)=>`Row ${i+1}: ${row.filter(v=>v>0).join(' + ')||'0'} = ${row.reduce((a,b)=>a+b,0)}`),`Total = <b>${total} cubes</b>.`],
+             id:[`Hitung tiap tumpukan dari baris belakang ke baris depan (tumpukan berdiri di lantai, jadi bagian bawahnya penuh).`,...g.map((row,i)=>`Baris ${i+1}: ${row.filter(v=>v>0).join(' + ')||'0'} = ${row.reduce((a,b)=>a+b,0)}`),`Jumlah = <b>${total} kubus</b>.`]},
+      concept:{en:'Count stack by stack. Hidden cubes under or behind other cubes still count.',id:'Hitung tumpukan demi tumpukan. Kubus yang tersembunyi di bawah atau di belakang tetap dihitung.'}};
+  },
+
+  dt_cubes_fill:()=>{
+    const[R,C,flat]=uniqueGen('dt_cubes_fill',()=>{ const r=ri(2,3), c=ri(2,3); return[r,c,gridOr(r,c,6,16,3).flat().join('')]; });
+    const g=[]; for(let r=0;r<R;r++) g.push(String(flat).slice(r*C,(r+1)*C).split('').map(Number));
+    const n=gridTotal(g), cor=64-n;
+    const{opts,ans}=mkOpts(cor+' cubes',[n,64,cor+4,cor-4,32-n].filter(x=>x>0&&x!==cor).map(x=>x+' cubes'));
+    return{text:{en:`Each edge of a unit cube is <b>1 cm</b>. How many <b>more</b> unit cubes are needed to turn this figure into a <b>4 cm cube</b>?`,id:`Setiap rusuk kubus satuan adalah <b>1 cm</b>. Berapa kubus satuan <b>lagi</b> yang diperlukan agar bangun ini menjadi <b>kubus 4 cm</b>?`},
+      math:isoCubes(g,24),isWord:true,opts,ans,_meta:{g,n,cor},
+      steps:{en:[`A 4 cm cube has 4 × 4 × 4 = <b>64</b> unit cubes.`,`The figure already has ${n} cubes.`,`64 − ${n} = <b>${cor} cubes</b> more.`],
+             id:[`Kubus 4 cm berisi 4 × 4 × 4 = <b>64</b> kubus satuan.`,`Gambar ini sudah punya ${n} kubus.`,`64 − ${n} = <b>${cor} kubus</b> lagi.`]},
+      concept:{en:'Volume of a cube = side × side × side. Subtract the cubes you already have.',id:'Volume kubus = sisi × sisi × sisi. Kurangkan dengan kubus yang sudah ada.'}};
+  },
+
+  dt_same_cubes:()=>{
+    const[R,C,flat,t2]=uniqueGen('dt_same_cubes',()=>{ const r=ri(2,3), c=ri(2,3); return[r,c,gridOr(r,c,7,12,3).flat().join(''),ri(0,3)]; });
+    const ref=[]; for(let r=0;r<R;r++) ref.push(String(flat).slice(r*C,(r+1)*C).split('').map(Number));
+    const T=gridTotal(ref);
+    const exact=(t)=>{ for(let k=0;k<40;k++){ const r2=ri(2,3), c2=ri(2,3), g=randCubeGrid(r2,c2,t,t,3); if(g&&gridTotal(g)===t) return g; } return null; };
+    let same=null; for(let k=0;k<30&&!same;k++){ const g=exact(T); if(g&&JSON.stringify(g)!==JSON.stringify(ref)) same=g; }
+    const cand=shuffA([T-3,T-2,T-1,T+1,T+2,T+3].filter(x=>x>=4)), grids=[];
+    cand.forEach(t=>{ if(grids.length<3){ const g=exact(t); if(g) grids.push(g); } });
+    if(!same||grids.length<3) return Generators.dt_same_cubes();
+    const items=shuffA([{g:same,ok:true},...grids.map(g=>({g,ok:false}))]);
+    const L=['A','B','C','D']; let ans='';
+    const opts=items.map((it,i)=>{ if(it.ok) ans=L[i]; return{l:L[i],v:isoCubes(it.g,14,'4px auto')}; });
+    return{text:{en:`Which figure is made up of the <b>same number of unit cubes</b> as the figure below?`,id:`Gambar manakah yang terdiri dari <b>jumlah kubus satuan yang sama</b> dengan gambar di bawah ini?`},
+      math:isoCubes(ref,24),isWord:true,opts,ans,_meta:{ref,T,totals:items.map(it=>gridTotal(it.g)),ans},
+      steps:{en:[`Count the cubes in the given figure: <b>${T}</b>.`,`Count the cubes in each option: ${items.map((it,i)=>`${L[i]} = ${gridTotal(it.g)}`).join(', ')}.`,`Only <b>${ans}</b> has ${T} cubes — the shape is different, but the number is the same.`],
+             id:[`Hitung kubus pada gambar yang diberikan: <b>${T}</b>.`,`Hitung kubus pada tiap pilihan: ${items.map((it,i)=>`${L[i]} = ${gridTotal(it.g)}`).join(', ')}.`,`Hanya <b>${ans}</b> yang berisi ${T} kubus — bentuknya berbeda, tetapi jumlahnya sama.`]},
+      concept:{en:'Different shapes can be built from the same number of cubes — compare the counts, not the looks.',id:'Bentuk yang berbeda bisa disusun dari jumlah kubus yang sama — bandingkan jumlahnya, bukan tampilannya.'}};
+  },
+
+  dt_compound_edges:()=>{
+    const SING=[
+      {en:'a triangular prism',id:'sebuah prisma segitiga',E:9,V:6,how:{en:'a prism with an n-sided base has 3n edges and 2n vertices (n = 3)',id:'prisma dengan alas n sisi punya 3n rusuk dan 2n titik sudut (n = 3)'}},
+      {en:'a pentagonal prism',id:'sebuah prisma segilima',E:15,V:10,how:{en:'a prism with an n-sided base has 3n edges and 2n vertices (n = 5)',id:'prisma dengan alas n sisi punya 3n rusuk dan 2n titik sudut (n = 5)'}},
+      {en:'a hexagonal prism',id:'sebuah prisma segienam',E:18,V:12,how:{en:'a prism with an n-sided base has 3n edges and 2n vertices (n = 6)',id:'prisma dengan alas n sisi punya 3n rusuk dan 2n titik sudut (n = 6)'}},
+      {en:'an octagonal prism',id:'sebuah prisma segidelapan',E:24,V:16,how:{en:'a prism with an n-sided base has 3n edges and 2n vertices (n = 8)',id:'prisma dengan alas n sisi punya 3n rusuk dan 2n titik sudut (n = 8)'}},
+      {en:'a triangular pyramid',id:'sebuah limas segitiga',E:6,V:4,how:{en:'a pyramid with an n-sided base has 2n edges and n + 1 vertices (n = 3)',id:'limas dengan alas n sisi punya 2n rusuk dan n + 1 titik sudut (n = 3)'}},
+      {en:'a pentagonal pyramid',id:'sebuah limas segilima',E:10,V:6,how:{en:'a pyramid with an n-sided base has 2n edges and n + 1 vertices (n = 5)',id:'limas dengan alas n sisi punya 2n rusuk dan n + 1 titik sudut (n = 5)'}},
+      {en:'a hexagonal pyramid',id:'sebuah limas segienam',E:12,V:7,how:{en:'a pyramid with an n-sided base has 2n edges and n + 1 vertices (n = 6)',id:'limas dengan alas n sisi punya 2n rusuk dan n + 1 titik sudut (n = 6)'}},
+      {en:'a cube',id:'sebuah kubus',E:12,V:8,how:{en:'a cube has 6 square faces; each face has 4 edges but every edge is shared by 2 faces, so 6 × 4 ÷ 2 = 12 edges',id:'kubus punya 6 sisi persegi; tiap sisi 4 rusuk tetapi tiap rusuk dipakai 2 sisi, jadi 6 × 4 ÷ 2 = 12 rusuk'}},
+      {en:'a square pyramid',id:'sebuah limas segiempat',E:8,V:5,how:{en:'a pyramid with an n-sided base has 2n edges and n + 1 vertices (n = 4)',id:'limas dengan alas n sisi punya 2n rusuk dan n + 1 titik sudut (n = 4)'}},
+      {en:'an octagonal pyramid',id:'sebuah limas segidelapan',E:16,V:9,how:{en:'a pyramid with an n-sided base has 2n edges and n + 1 vertices (n = 8)',id:'limas dengan alas n sisi punya 2n rusuk dan n + 1 titik sudut (n = 8)'}},
+      {en:'a heptagonal prism',id:'sebuah prisma segitujuh',E:21,V:14,how:{en:'a prism with an n-sided base has 3n edges and 2n vertices (n = 7)',id:'prisma dengan alas n sisi punya 3n rusuk dan 2n titik sudut (n = 7)'}},
+    ];
+    const COMP=[
+      {t:'top',E:16,V:9,how:{en:['A cube has 12 edges and 8 vertices.','The square pyramid on top adds 4 edges (apex → corners) and 1 vertex (the apex).','Edges = 12 + 4 = 16, vertices = 8 + 1 = 9.'],id:['Kubus punya 12 rusuk dan 8 titik sudut.','Limas segiempat di atasnya menambah 4 rusuk (puncak → sudut) dan 1 titik sudut (puncak).','Rusuk = 12 + 4 = 16, titik sudut = 8 + 1 = 9.']}},
+      {t:'both',E:20,V:10,how:{en:['A cube has 12 edges and 8 vertices.','Each pyramid adds 4 edges and 1 vertex, and there are two pyramids.','Edges = 12 + 4 + 4 = 20, vertices = 8 + 1 + 1 = 10.'],id:['Kubus punya 12 rusuk dan 8 titik sudut.','Setiap limas menambah 4 rusuk dan 1 titik sudut, dan ada dua limas.','Rusuk = 12 + 4 + 4 = 20, titik sudut = 8 + 1 + 1 = 10.']}},
+      {t:'bi',E:12,V:6,how:{en:['Two square pyramids are joined base to base.','Edges: 4 around the middle + 4 going up + 4 going down = 12.','Vertices: 4 in the middle + 1 top + 1 bottom = 6.'],id:['Dua limas segiempat ditempel alas dengan alas.','Rusuk: 4 di tengah + 4 ke atas + 4 ke bawah = 12.','Titik sudut: 4 di tengah + 1 atas + 1 bawah = 6.']}},
+    ];
+    const[kind,idx]=uniqueGen('dt_compound_edges',()=>{ const k=pickA(['comp','comp','sing']); return[k,k==='comp'?ri(0,2):ri(0,10)]; });
+    let E,V,text,math=null,steps;
+    if(kind==='comp'){
+      const c=COMP[idx]; E=c.E; V=c.V; math=compoundSVG(c.t);
+      text={en:`This 3D compound shape has ___ edges and ___ vertices.`,id:`Bangun ruang gabungan ini memiliki ___ rusuk dan ___ titik sudut.`};
+      steps=c.how;
+    } else {
+      const s=SING[idx]; E=s.E; V=s.V;
+      text={en:`How many edges and vertices does <b>${s.en}</b> have? (edges, vertices)`,id:`Berapa banyak rusuk dan titik sudut yang dimiliki <b>${s.id}</b>? (rusuk, titik sudut)`};
+      steps={en:[`Rule: ${s.how.en}.`,`Edges = <b>${E}</b>, vertices = <b>${V}</b>.`],id:[`Aturan: ${s.how.id}.`,`Rusuk = <b>${E}</b>, titik sudut = <b>${V}</b>.`]};
+    }
+    const f=(e,v)=>e+', '+v;
+    const{opts,ans}=mkOpts(f(E,V),[f(E,V-1),f(E+4,V),f(E+4,V+4),f(V,E),f(E-4,V),f(E+1,V+1),f(E-2,V),f(E+2,V+1),f(E-1,V),f(E,V+1)].filter(x=>x!==f(E,V)&&!/-/.test(x)));
+    return{text,math,isWord:true,opts,ans,_meta:{kind,E,V},steps:kind==='comp'?{en:steps.en,id:steps.id}:steps,
+      concept:{en:'Edges are where two faces meet, vertices are the corners. Work out what each part adds.',id:'Rusuk adalah pertemuan dua sisi, titik sudut adalah sudutnya. Hitung apa yang ditambahkan tiap bagian.'}};
+  },
+
+  dt_prism_surface:()=>{
+    const[tri,len,flip]=uniqueGen('dt_prism_surface',()=>[pickA([[3,4,5],[6,8,10],[5,12,13],[9,12,15]]),ri(4,12),pickA([0,1])]);
+    const[a,b,c]=flip?[tri[1],tri[0],tri[2]]:tri, per=a+b+c, SA=a*b+len*per;
+    const u=Math.min(14,300/per,280/(len+2*b));
+    const n=netTriPrism(a,b,c,len,u,true);
+    const wr=[len*per,a*b/2+len*per,a*b*len/2,a*b+len*(a+b),2*a*b+len*per];
+    const{opts,ans}=mkOpts(SA+' cm²',wr.filter(x=>x!==SA).map(x=>fmtN(x)+' cm²'));
+    return{text:{en:`The net of a triangular prism is shown below. What is its <b>surface area</b>?`,id:`Jaring-jaring sebuah prisma segitiga ditunjukkan di bawah ini. Berapa <b>luas permukaannya</b>?`},
+      math:renderNet(n,0),isWord:true,opts,ans,_meta:{a,b,c,len,SA},
+      steps:{en:[`Two triangles: 2 × (½ × ${a} × ${b}) = ${a*b} cm².`,`Three rectangles: ${len} × (${a} + ${b} + ${c}) = ${len} × ${per} = ${len*per} cm².`,`Surface area = ${a*b} + ${len*per} = <b>${SA} cm²</b>.`],
+             id:[`Dua segitiga: 2 × (½ × ${a} × ${b}) = ${a*b} cm².`,`Tiga persegi panjang: ${len} × (${a} + ${b} + ${c}) = ${len} × ${per} = ${len*per} cm².`,`Luas permukaan = ${a*b} + ${len*per} = <b>${SA} cm²</b>.`]},
+      concept:{en:'Surface area = the area of every face in the net, added together.',id:'Luas permukaan = luas semua sisi pada jaring-jaring, dijumlahkan.'}};
+  },
+
+  // ══════════════════════════════════════════════════════════
+  // CHAPTER 19 — Daily Test G: Capacity & Volume Problems
+  // ══════════════════════════════════════════════════════════
+  dt_container_order:()=>{
+    const[lv,mode]=uniqueGen('dt_container_order',()=>[shuffA([2,3,4,5,6,7,8,9]).slice(0,4).join(''),pickA(['most','least'])]);
+    const levels=String(lv).split('').map(Number), names=['A','B','C','D'];
+    let o='';
+    levels.forEach((l,i)=>{
+      const x=15+i*68, y=14, w=54, h=104, wh=(h-6)*l/10;
+      o+=`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="5" fill="#ffffff" stroke="${_NS}" stroke-width="2"/>`;
+      o+=`<rect x="${x+1.5}" y="${(y+h-3-wh).toFixed(1)}" width="${w-3}" height="${wh.toFixed(1)}" fill="#63b3ff" opacity="0.85"/>`;
+      o+=_txt(x+w/2,y+h+20,'Container '+names[i],10.5);
+    });
+    const ordered=names.map((n,i)=>({n,l:levels[i]})).sort((p,q)=>mode==='most'?q.l-p.l:p.l-q.l).map(p=>p.n);
+    const key=a=>a.join(', ');
+    const swapAt=i=>{ const a=[...ordered]; [a[i],a[i+1]]=[a[i+1],a[i]]; return a; };
+    const wrongs=[[...ordered].reverse(),swapAt(0),swapAt(2),swapAt(1)].map(key);
+    const{opts,ans}=mkOpts(key(ordered),wrongs);
+    const m=mode==='most';
+    return{text:{en:`Containers A, B, C and D are the <b>same size</b>. Arrange the containers in order. Start with the container with the <b>${m?'greatest':'least'}</b> volume of water.`,
+                 id:`Wadah A, B, C dan D <b>berukuran sama</b>. Urutkan wadah-wadah itu. Mulailah dari wadah yang volume airnya <b>${m?'paling banyak':'paling sedikit'}</b>.`},
+      math:svgBox(Math.ceil(30+4*68),150,o.replace(/Container /g,'')),isWord:true,opts,ans,_meta:{levels,mode,ordered},
+      steps:{en:[`The containers are the same size, so a higher water level means more water.`,`Levels: ${names.map((n,i)=>`${n} = ${levels[i]}/10 full`).join(', ')}.`,`${m?'Most to least':'Least to most'}: <b>${key(ordered)}</b>.`],
+             id:[`Wadahnya berukuran sama, jadi permukaan air yang lebih tinggi berarti air lebih banyak.`,`Tinggi air: ${names.map((n,i)=>`${n} = ${levels[i]}/10 penuh`).join(', ')}.`,`${m?'Dari terbanyak ke tersedikit':'Dari tersedikit ke terbanyak'}: <b>${key(ordered)}</b>.`]},
+      concept:{en:'When containers are the same size, compare the water levels to compare the volumes.',id:'Jika wadahnya berukuran sama, bandingkan tinggi air untuk membandingkan volumenya.'}};
+  },
+
+  dt_measuring_cup:()=>{
+    const CFG=[{max:500,step:100},{max:1000,step:200},{max:800,step:200},{max:600,step:100},{max:400,step:100},{max:1000,step:250},{max:300,step:50},{max:900,step:300}];
+    const{cfg,level}=freshOf('dt_measuring_cup',()=>{
+      const c=pickA(CFG), minor=c.step/2, slots=c.max/minor, tick=Math.random()<0.4;
+      let k=ri(1,slots-1); if(tick&&k%2===1) k=k===slots-1?k-1:k+1; if(!tick&&k%2===0) k=k===slots-1?k-1:k+1;
+      return{cfg:c,level:k*minor,sig:c.max+'/'+c.step+'@'+k*minor};
+    });
+    const C=cfg, minor=C.step/2;
+    const svg=svgBox(170,240,gaugeFrag(62,214,70,C.max,C.step,level,180/C.max,'')+_txt(97,14,'ml',11,'#d63031'));
+    const lo=Math.floor(level/C.step)*C.step, hi=lo+C.step;
+    const wrs=[level+minor,level-minor,level+C.step,level-C.step,hi,lo,level+2*minor,level-2*minor,level+3*minor,level-3*minor].filter(x=>x>0&&x<=C.max&&x!==level);
+    const{opts,ans}=mkOpts(level+' ml',wrs.map(x=>x+' ml'));
+    return{text:{en:`How much water is in the <b>measuring cup</b>? Read the scale carefully.`,id:`Berapa banyak air di dalam <b>gelas ukur</b>? Bacalah skalanya dengan teliti.`},
+      math:svg,isWord:true,opts,ans,_meta:{max:C.max,step:C.step,level},
+      steps:{en:[`The long marks are labelled every ${C.step} ml. Between two labels there is one short mark = ${minor} ml.`,level%C.step===0?`The water level is exactly on the ${level} ml mark.`:`The level is on the short mark between ${lo} and ${hi}: ${lo} + ${minor} = ${level}.`,`Reading = <b>${level} ml</b>.`],
+             id:[`Garis panjang diberi angka setiap ${C.step} ml. Di antara dua angka ada satu garis pendek = ${minor} ml.`,level%C.step===0?`Permukaan air tepat di garis ${level} ml.`:`Permukaan berada di garis pendek antara ${lo} dan ${hi}: ${lo} + ${minor} = ${level}.`,`Hasil bacaan = <b>${level} ml</b>.`]},
+      concept:{en:'Work out what each small division is worth before reading the level.',id:'Hitung dulu nilai tiap garis kecil sebelum membaca permukaan air.'}};
+  },
+
+  dt_paint_need:()=>{
+    const[N,combo,ni]=uniqueGen('dt_paint_need',()=>[ri(4,12),ri(0,6),ri(0,2)]);
+    const F=[{C:2,num:1,den:2},{C:4,num:1,den:2},{C:6,num:1,den:2},{C:4,num:1,den:4},{C:4,num:3,den:4},{C:3,num:1,den:3},{C:6,num:2,den:3}][combo];
+    const have=F.C*F.num/F.den, need=N-have;
+    const who=[{en:'Ralph',id:'Ralph',item:{en:'paint his bedroom',id:'mengecat kamarnya'},what:{en:'paint',id:'cat'}},
+               {en:'Dina',id:'Dina',item:{en:'paint her fence',id:'mengecat pagarnya'},what:{en:'paint',id:'cat'}},
+               {en:'Budi',id:'Budi',item:{en:'water his garden',id:'menyiram kebunnya'},what:{en:'water',id:'air'}}][ni];
+    if(need<=0) return Generators.dt_paint_need();
+    const word={1:{2:'half',4:'a quarter',3:'a third'},2:{3:'two thirds'},3:{4:'three quarters'}}[F.num][F.den];
+    const wordID={1:{2:'setengah',4:'seperempat',3:'sepertiga'},2:{3:'dua pertiga'},3:{4:'tiga perempat'}}[F.num][F.den];
+    const{opts,ans}=mkOpts(need+' ℓ',[N-F.C,N,have,N+have,need+1,need-1].filter(x=>x>0&&x!==need).map(x=>x+' ℓ'));
+    return{text:{en:`${who.en} wants to ${who.item.en}. He needs <b>${N} ℓ</b> of ${who.what.en}, but he only has a <b>${F.C} ℓ</b> can that is <b>${word} full</b>. How many more litres of ${who.what.en} does ${who.en} need to buy?`,
+                 id:`${who.id} ingin ${who.item.id}. Ia membutuhkan <b>${N} ℓ</b> ${who.what.id}, tetapi ia hanya punya satu kaleng <b>${F.C} ℓ</b> yang <b>terisi ${wordID}</b>. Berapa liter ${who.what.id} lagi yang harus dibeli ${who.id}?`},
+      math:null,isWord:true,opts,ans,_meta:{N,C:F.C,have,need},
+      steps:{en:[`The can holds ${F.C} ℓ and is ${word} full: ${F.C} × ${F.num}/${F.den} = <b>${have} ℓ</b>.`,`He needs ${N} ℓ in total.`,`${N} − ${have} = <b>${need} ℓ</b> more.`],
+             id:[`Kaleng berisi ${F.C} ℓ dan terisi ${wordID}: ${F.C} × ${F.num}/${F.den} = <b>${have} ℓ</b>.`,`Ia butuh ${N} ℓ seluruhnya.`,`${N} − ${have} = <b>${need} ℓ</b> lagi.`]},
+      concept:{en:'Find how much he already HAS (a fraction of the can), then subtract it from what he NEEDS.',id:'Cari dulu berapa yang sudah DIMILIKI (pecahan dari kaleng), lalu kurangkan dari yang DIBUTUHKAN.'}};
+  },
+
+  dt_cups_fill:()=>{
+    const CAPS=[400,500,600,800,1000,1200,1500,1600,2000], CUPS=[50,100,150,200,250];
+    const FR=[{n:1,d:2,w:'half',wid:'setengah'},{n:1,d:4,w:'a quarter',wid:'seperempat'},{n:3,d:4,w:'three quarters',wid:'tiga perempat'},{n:1,d:5,w:'one fifth',wid:'seperlima'},{n:3,d:5,w:'three fifths',wid:'tiga perlima'}];
+    const items=[{en:'container',id:'wadah'},{en:'jug',id:'teko'},{en:'water tank',id:'tangki air'},{en:'bucket',id:'ember'}];
+    const o=freshOf('dt_cups_fill',()=>{
+      for(let t=0;t<200;t++){
+        const cap=pickA(CAPS), cup=pickA(CUPS), F=pickA(FR), rest=cap*(F.d-F.n)/F.d;
+        if(Number.isInteger(rest)&&rest%cup===0&&rest/cup>=2&&rest/cup<=16) return{cap,cup,F,rest,it:pickA(items),sig:cap+'/'+cup+'/'+F.n+F.d};
+      }
+      return{cap:800,cup:100,F:FR[0],rest:400,it:items[0],sig:'800/100/12'};
+    });
+    const{cap,cup,F,rest,it}=o, cups=rest/cup, have=cap*F.n/F.d;
+    const wrs=padNum(cups,[cap/cup,have/cup,cups*2,cups+2,Math.round(cups/2)]).filter(Number.isInteger);
+    const{opts,ans}=mkOptsT({en:cupTxt(cups,'en'),id:cupTxt(cups,'id')},wrs.map(x=>({en:cupTxt(x,'en'),id:cupTxt(x,'id')})));
+    return{text:{en:`The ${it.en} has a capacity of <b>${cap} ml</b>. It is <b>${F.w} filled</b> with water. If the capacity of each cup is <b>${cup} ml</b>, how many cups of water are needed to fill the ${it.en}?`,
+                 id:`${it.id.charAt(0).toUpperCase()+it.id.slice(1)} ini berkapasitas <b>${cap} ml</b> dan <b>terisi ${F.wid}</b> air. Jika kapasitas setiap cangkir adalah <b>${cup} ml</b>, berapa cangkir air yang diperlukan untuk memenuhi ${it.id} itu?`},
+      math:null,isWord:true,opts,ans,_meta:{cap,cup,rest,cups},
+      steps:{en:[`Water already inside: ${cap} × ${F.n}/${F.d} = ${have} ml.`,`Space left to fill: ${cap} − ${have} = ${rest} ml.`,`Cups needed: ${rest} ÷ ${cup} = <b>${cups} ${cups===1?'cup':'cups'}</b>.`],
+             id:[`Air yang sudah ada: ${cap} × ${F.n}/${F.d} = ${have} ml.`,`Ruang yang masih kosong: ${cap} − ${have} = ${rest} ml.`,`Cangkir yang diperlukan: ${rest} ÷ ${cup} = <b>${cups} cangkir</b>.`]},
+      concept:{en:'Find the EMPTY part first, then divide it by the size of one cup.',id:'Cari dulu bagian yang KOSONG, lalu bagi dengan ukuran satu cangkir.'}};
+  },
+
+  dt_water_left:()=>{
+    const AS=[{cap:1000,step:250},{cap:800,step:200},{cap:1200,step:300},{cap:600,step:200}], BS=[{cap:500,step:100},{cap:1000,step:200},{cap:800,step:200},{cap:400,step:100}];
+    const o=freshOf('dt_water_left',()=>{
+      for(let t=0;t<300;t++){
+        const CA=pickA(AS), CB=pickA(BS), minA=CA.step/2, minB=CB.step/2;
+        const a=minA*ri(1,CA.cap/minA-2), n=CA.cap-a;
+        const kMin=Math.floor(n/minB)+1, kMax=Math.floor(CB.cap/minB);
+        if(kMin>kMax) continue;
+        const b=minB*ri(kMin,kMax), left=b-n;
+        if(left>0&&a>0&&n>0) return{CA,CB,a,b,n,left,sig:CA.cap+'/'+CB.cap+'/'+a+'/'+b};
+      }
+      return{CA:AS[0],CB:BS[1],a:500,b:800,n:500,left:300,sig:'fallback'};
+    });
+    const{CA,CB,a,b,n,left}=o;
+    const ppm=Math.min(0.18,170/Math.max(CA.cap,CB.cap));
+    const frag=gaugeFrag(50,214,80,CA.cap,CA.step,a,ppm,'Container A')+gaugeFrag(210,214,70,CB.cap,CB.step,b,ppm,'Container B');
+    const wrs=padNum(left,[n,b,a,b+n,Math.abs(b-a),left+CB.step/2,left-CB.step/2],0);
+    const{opts,ans}=mkOpts(left+' ml',wrs.map(x=>x+' ml'));
+    return{text:{en:`Eddy pours some water from container B so that it fills container A <b>to its full capacity</b>. What is the volume of water <b>left in container B</b>?`,
+                 id:`Eddy menuangkan sebagian air dari wadah B sehingga wadah A <b>terisi penuh</b>. Berapa volume air yang <b>tersisa di wadah B</b>?`},
+      math:svgBox(310,236,frag),isWord:true,opts,ans,_meta:{capA:CA.cap,capB:CB.cap,a,b,n,left},
+      steps:{en:[`Container A holds ${a} ml and its capacity is ${CA.cap} ml.`,`Water needed to fill A: ${CA.cap} − ${a} = ${n} ml.`,`Container B has ${b} ml. After pouring ${n} ml into A:`,`${b} − ${n} = <b>${left} ml</b> left in B.`],
+             id:[`Wadah A berisi ${a} ml dan kapasitasnya ${CA.cap} ml.`,`Air yang dibutuhkan untuk memenuhi A: ${CA.cap} − ${a} = ${n} ml.`,`Wadah B berisi ${b} ml. Setelah dituang ${n} ml ke A:`,`${b} − ${n} = <b>${left} ml</b> tersisa di B.`]},
+      concept:{en:'Work out how much A is missing, take that away from B, and what remains is the answer.',id:'Hitung dulu kekurangan air di A, kurangkan dari B, sisanya adalah jawabannya.'}};
+  },
+
+
 };
 
 // ─────────────────────────────────────────────────────────────
@@ -2188,6 +3133,14 @@ const Parts=[
     topics:['dt_order_ops','dt_equiv_expr','dt_brackets','dt_distributive','dt_choose_equation','dt_count_on_step'] },
   { ch:15, section:{en:'Chapter 15 — Daily Test C: Word Problems (Show the Process)',id:'Bab 15 — Ulangan Harian C: Soal Cerita (Tulis Caranya)'},
     topics:['dt_count_fraction','dt_money_days','dt_mass_scale','dt_earnings','dt_commutative'] },
+  { ch:16, section:{en:'Chapter 16 — Daily Test D: Circles & Quadrilaterals',id:'Bab 16 — Ulangan Harian D: Lingkaran & Segiempat'},
+    topics:['dt_trapezium','dt_circle_parts','dt_circle_blanks','dt_square_circle','dt_compass_rings','dt_quad_riddle'] },
+  { ch:17, section:{en:'Chapter 17 — Daily Test E: Angles, Triangles & Area',id:'Bab 17 — Ulangan Harian E: Sudut, Segitiga & Luas'},
+    topics:['dt_protractor','dt_isosceles','dt_third_angle','dt_rect_length','dt_compare_triangles','dt_quad_two_tri'] },
+  { ch:18, section:{en:'Chapter 18 — Daily Test F: 3D Shapes & Nets',id:'Bab 18 — Ulangan Harian F: Bangun Ruang & Jaring-jaring'},
+    topics:['dt_net_cube','dt_net_pyramid','dt_net_solid','dt_count_cubes','dt_cubes_fill','dt_same_cubes','dt_compound_edges','dt_prism_surface'] },
+  { ch:19, section:{en:'Chapter 19 — Daily Test G: Capacity & Volume Problems',id:'Bab 19 — Ulangan Harian G: Kapasitas & Volume'},
+    topics:['dt_container_order','dt_measuring_cup','dt_paint_need','dt_cups_fill','dt_water_left'] },
 ];
 
 // Topic display names
@@ -2268,6 +3221,31 @@ const topicNames={
   dt_mass_scale:{en:'Mass × 100 / × 1000',id:'Massa × 100 / × 1000'},
   dt_earnings:{en:'Multi-Step Earnings',id:'Penghasilan Bertingkat'},
   dt_commutative:{en:'Commutative & Associative Laws',id:'Sifat Komutatif & Asosiatif'},
+  dt_trapezium:{en:'Spot the Trapeziums',id:'Kenali Trapesium'},
+  dt_circle_parts:{en:'Diameter & Radius in a Circle',id:'Diameter & Jari-jari Lingkaran'},
+  dt_circle_blanks:{en:'Parts of a Circle (Fill the Blank)',id:'Bagian Lingkaran (Isian)'},
+  dt_square_circle:{en:'Circle Inside a Square',id:'Lingkaran dalam Persegi'},
+  dt_compass_rings:{en:'Circles with the Same Centre',id:'Lingkaran Sepusat'},
+  dt_quad_riddle:{en:'Which Quadrilateral Am I?',id:'Aku Segiempat Apa?'},
+  dt_protractor:{en:'Read the Protractor',id:'Membaca Busur Derajat'},
+  dt_isosceles:{en:'Isosceles Triangle Angles',id:'Sudut Segitiga Sama Kaki'},
+  dt_third_angle:{en:'Missing Angle in a Triangle',id:'Sudut Segitiga yang Hilang'},
+  dt_rect_length:{en:'Length from Area',id:'Panjang dari Luas'},
+  dt_compare_triangles:{en:'Compare Triangle Areas',id:'Bandingkan Luas Segitiga'},
+  dt_quad_two_tri:{en:'Area of a Quadrilateral',id:'Luas Segiempat'},
+  dt_net_cube:{en:'Nets of a Cube',id:'Jaring-jaring Kubus'},
+  dt_net_pyramid:{en:'Net of a Square Pyramid',id:'Jaring-jaring Limas Segiempat'},
+  dt_net_solid:{en:'Name the Solid from its Net',id:'Sebutkan Bangun dari Jaring-jaringnya'},
+  dt_count_cubes:{en:'Count the Cubes',id:'Hitung Kubusnya'},
+  dt_cubes_fill:{en:'Cubes to Build a Bigger Cube',id:'Kubus untuk Membentuk Kubus Besar'},
+  dt_same_cubes:{en:'Same Number of Cubes',id:'Jumlah Kubus yang Sama'},
+  dt_compound_edges:{en:'Edges & Vertices',id:'Rusuk & Titik Sudut'},
+  dt_prism_surface:{en:'Surface Area of a Prism',id:'Luas Permukaan Prisma'},
+  dt_container_order:{en:'Order the Containers',id:'Urutkan Wadah'},
+  dt_measuring_cup:{en:'Read a Measuring Cup',id:'Membaca Gelas Ukur'},
+  dt_paint_need:{en:'How Much More Is Needed',id:'Berapa Lagi yang Dibutuhkan'},
+  dt_cups_fill:{en:'Cups to Fill a Container',id:'Cangkir untuk Mengisi Wadah'},
+  dt_water_left:{en:'Water Left After Pouring',id:'Air yang Tersisa Setelah Dituang'},
 };
 
 // ─────────────────────────────────────────────────────────────
