@@ -538,6 +538,14 @@ function compoundSVG(type){
   return svgBox(Math.ceil(2*x0+s+dx),Math.ceil(H),o+dots(pts));
 }
 
+// shared builder for the Final Assessment questions
+const faNeg=v=>v<0?'−'+(-v):String(v);
+function faQ(en,id,cor,wrongs,sEn,sId){
+  const{opts,ans}=mkOpts(cor,wrongs);
+  return{text:{en,id},math:null,isWord:true,opts,ans,steps:{en:sEn,id:sId},
+    concept:{en:sEn[0],id:sId[0]}};
+}
+
 const Generators={
 
   // ══════════════════════════════════════════════════════════
@@ -3097,6 +3105,129 @@ const Generators={
   },
 
 
+  // ── Final Assessment practice (Ch 20–22) ─────────────────────
+  fa_div_pow10:()=>{
+    const[n,p]=uniqueGen('fa_div_pow10',()=>[ri(12,98)*10,pickA([100,100,1000])]);
+    const c=n/p, f=v=>String(+v.toFixed(4));
+    return faQ(`${n} ÷ ${p} = ?`,`${n} ÷ ${p} = ?`,f(c),[f(c/10),f(c*10),f(c/100),f(c*100)],
+      [`Dividing by ${p} moves every digit ${String(p).length-1} places to the right.`,`${n} ÷ ${p} = <b>${f(c)}</b>`],
+      [`Membagi ${p} menggeser setiap angka ${String(p).length-1} tempat ke kanan.`,`${n} ÷ ${p} = <b>${f(c)}</b>`]);
+  },
+  fa_count_005:()=>{
+    const s=uniqueGen('fa_count_005',()=>ri(-3,8));          // start, in steps of 0.05
+    const v=i=>String((s+i)*5/100), shown=[0,1,2,3,4,5].map(i=>[0,2,4].includes(i)?'___':v(i)).join(',&nbsp; ');
+    const join=a=>a.join(', '), cor=[v(0),v(2),v(4)];
+    return faQ(`Count on in steps of 0.05. What are the three missing numbers?<br><b>${shown}</b>`,`Hitung maju dengan loncatan 0,05 (ditulis 0.05). Berapa tiga bilangan yang hilang?<br><b>${shown}</b>`,
+      join(cor),[join(cor.map(x=>String(+(x*10).toFixed(3)))),join(cor.map(x=>String(+(x/10).toFixed(3)))),join([v(0),v(2),String(+(+v(4)+0.1).toFixed(2))]),join([v(1),v(3),v(5)])],
+      [`Each number is 0.05 more than the one before.`,`Missing numbers: <b>${join(cor)}</b>`],[`Setiap bilangan 0.05 lebih besar dari sebelumnya.`,`Bilangan yang hilang: <b>${join(cor)}</b>`]);
+  },
+  fa_dec_div:()=>{
+    const[d,w,h]=uniqueGen('fa_dec_div',()=>[pickA([4,5,6,8]),ri(3,15),ri(2,9)]);   // quotient w.0h
+    const q=(w*100+h)/100, n=(d*(w*100+h)/100).toFixed(2), c=q.toFixed(2);
+    return faQ(`${n} ÷ ${d} = ?`,`${n} ÷ ${d} = ?`,c,[(w+h/10).toFixed(2),(w+(10+h)/100).toFixed(2),(q*10).toFixed(2),(q/10).toFixed(3)],
+      [`Divide place by place and keep the decimal point in line.`,`If a digit is too small to share, write <b>0</b> in that place.`,`${n} ÷ ${d} = <b>${c}</b>. Check: ${c} × ${d} = ${n}`],
+      [`Bagi per nilai tempat, koma desimal tetap sejajar.`,`Jika angkanya terlalu kecil untuk dibagi, tulis <b>0</b> di tempat itu.`,`${n} ÷ ${d} = <b>${c}</b>. Cek: ${c} × ${d} = ${n}`]);
+  },
+  fa_round_tenth:()=>{
+    const[w,a,b]=uniqueGen('fa_round_tenth',()=>[ri(1,19),ri(0,9),ri(1,9)]);
+    const h=w*100+a*10+b, n=(h/100).toFixed(2), c=(Math.round(h/10)/10).toFixed(1);
+    const other=((Math.floor(h/10)+(b>=5?0:1))/10).toFixed(1);
+    return faQ(`Round <b>${n}</b> to the nearest tenth.`,`Bulatkan <b>${n}</b> ke persepuluhan terdekat.`,c,[other,String(Math.round(h/100)*10),(+c-0.1).toFixed(1),(+c+1).toFixed(1),(+c+0.2).toFixed(1)],
+      [`The tenths digit is ${a}. Look at the next digit: ${b}.`,b>=5?`${b} is 5 or more, so round up.`:`${b} is less than 5, so keep the tenths digit.`,`Answer: <b>${c}</b>`],
+      [`Angka persepuluhan adalah ${a}. Lihat angka berikutnya: ${b}.`,b>=5?`${b} lima atau lebih, jadi bulatkan ke atas.`:`${b} kurang dari 5, jadi angka persepuluhan tetap.`,`Jawaban: <b>${c}</b>`]);
+  },
+  fa_neg_sub:()=>{
+    const[a,b]=uniqueGen('fa_neg_sub',()=>[ri(11,45),ri(11,45)]);
+    const c=-a-b;
+    return faQ(`−${a} − ${b} = ?`,`−${a} − ${b} = ?`,faNeg(c),[faNeg(b-a),faNeg(a-b),String(a+b),faNeg(c+10),faNeg(c-10)],
+      [`Start at −${a} on the number line.`,`Subtracting ${b} moves ${b} steps further <b>left</b>.`,`−${a} − ${b} = <b>${faNeg(c)}</b>`],[`Mulai dari −${a} pada garis bilangan.`,`Mengurangi ${b} berarti bergerak ${b} langkah lagi ke <b>kiri</b>.`,`−${a} − ${b} = <b>${faNeg(c)}</b>`]);
+  },
+  fa_mul11:()=>{
+    const n=uniqueGen('fa_mul11',()=>ri(1012,8987)), c=n*11;
+    return faQ(`${n} × 11 = ?`,`${n} × 11 = ?`,String(c),[String(c-400),String(c+100),String(c-1000),String(n*10+1),String(c+10)],
+      [`× 11 = × 10 + × 1`,`${n*10} + ${n} = <b>${c}</b>`],[`× 11 = × 10 + × 1`,`${n*10} + ${n} = <b>${c}</b>`]);
+  },
+  fa_pct_of:()=>{
+    const[p,n]=uniqueGen('fa_pct_of',()=>[ri(11,49),ri(2,9)*100]);
+    const c=p*n/100;
+    return faQ(`${p}% of ${n} is ?`,`${p}% dari ${n} adalah ?`,String(c),[String(Math.floor(n/p)),String(n-c),String(c*10),String(c+p),String(p)],
+      [`1% of ${n} = ${n} ÷ 100 = ${n/100}`,`${p}% = ${p} × ${n/100} = <b>${c}</b>`],[`1% dari ${n} = ${n} ÷ 100 = ${n/100}`,`${p}% = ${p} × ${n/100} = <b>${c}</b>`]);
+  },
+  fa_discount:()=>{
+    const[price,p]=uniqueGen('fa_discount',()=>[ri(4,30)*20,pickA([10,20,25,30,40,75])]);
+    const off=price*p/100, c=price-off;
+    return faQ(`A ticket costs $${price}. The price is reduced by ${p}% in a sale. What is the <b>new price</b>?`,`Harga tiket $${price}. Harganya diturunkan ${p}% saat obral. Berapa <b>harga barunya</b>?`,
+      '$'+c,['$'+off,'$'+price,'$'+(price+off),'$'+(price-p),'$'+(c+10)],
+      [`Discount = ${p}% of $${price} = $${off}`,`New price = $${price} − $${off} = <b>$${c}</b>`],[`Potongan = ${p}% dari $${price} = $${off}`,`Harga baru = $${price} − $${off} = <b>$${c}</b>`]);
+  },
+  fa_frac_div_whole:()=>{
+    const[a,b,k]=uniqueGen('fa_frac_div_whole',()=>{ let x,y; do{ y=pickA([3,5,7,9,11]); x=ri(2,y-1); }while(gcd2(x,y)>1); return[x,y,x*ri(2,4)]; });
+    const f=(n,d)=>{ const[x,y]=sfrac(n,d); return y===1?String(x):frac(x,y); };
+    const q=`${frac(a,b)} ÷ ${k} = ?`;
+    return faQ(q,q,f(a,b*k),[f(a*k,b),f(k,a*b),f(a,b+k),f(b*k,a),f(1,b)],
+      [`Dividing by ${k} is the same as multiplying by ${frac(1,k)}.`,`${frac(a,b)} × ${frac(1,k)} = ${frac(a,b*k)} = <b>${f(a,b*k)}</b>`],[`Membagi ${k} sama dengan mengalikan ${frac(1,k)}.`,`${frac(a,b)} × ${frac(1,k)} = ${frac(a,b*k)} = <b>${f(a,b*k)}</b>`]);
+  },
+  fa_savings:()=>{
+    const[x,m,y,n]=uniqueGen('fa_savings',()=>[ri(105,160)*10,ri(4,9),ri(90,150)*10,ri(11,18)]);
+    const c=x*m+y*n;
+    return faQ(`Feroz saved $${x} a month for ${m} months, then $${y} a month for the next ${n} months. How much did he save <b>altogether</b>?`,`Feroz menabung $${x} per bulan selama ${m} bulan, lalu $${y} per bulan selama ${n} bulan berikutnya. Berapa <b>total</b> tabungannya?`,
+      '$'+c,['$'+y*n,'$'+x*m,'$'+(x+y),'$'+(x+y)*n,'$'+(c+100)],
+      [`First part: ${m} × $${x} = $${x*m}`,`Second part: ${n} × $${y} = $${y*n}`,`Total: $${x*m} + $${y*n} = <b>$${c}</b>`],[`Bagian pertama: ${m} × $${x} = $${x*m}`,`Bagian kedua: ${n} × $${y} = $${y*n}`,`Total: $${x*m} + $${y*n} = <b>$${c}</b>`]);
+  },
+  fa_sacks:()=>{
+    const[s,w,p]=uniqueGen('fa_sacks',()=>[ri(14,48),pickA([20,30,40]),pickA([2,4,5,10])]);
+    const c=s*w/p;
+    return faQ(`There are ${s} sacks of rice. Each sack weighs ${w} kg. The rice is repacked into ${p}-kg packets. How many packets are there?`,`Ada ${s} karung beras. Setiap karung beratnya ${w} kg. Beras dikemas ulang menjadi bungkusan ${p} kg. Berapa bungkus yang didapat?`,
+      String(c),[String(s*w),String(s+w+p),String(s*p),String(c-w/p),String(c+10)],
+      [`Total rice: ${s} × ${w} = ${s*w} kg`,`Packets: ${s*w} ÷ ${p} = <b>${c}</b>`],[`Total beras: ${s} × ${w} = ${s*w} kg`,`Jumlah bungkus: ${s*w} ÷ ${p} = <b>${c}</b>`]);
+  },
+  fa_sticks:()=>{
+    const[first,d,n]=uniqueGen('fa_sticks',()=>{ const d=ri(3,7); return[d+ri(1,2),d,ri(12,30)]; });
+    const term=i=>first+(i-1)*d, c=term(n);
+    const row=(h,f)=>`<tr><th style="padding:4px 10px;border:1px solid #c3cff0">${h}</th>`+[1,2,3,4].map(i=>`<td style="padding:4px 12px;border:1px solid #c3cff0">${f(i)}</td>`).join('')+'</tr>';
+    const table=r=>`<table style="border-collapse:collapse;margin:10px auto">${row(r[0],i=>i)}${row(r[1],term)}</table>`;
+    const q=faQ(`A pattern is made with sticks. How many sticks are in figure number <b>${n}</b>?`,`Sebuah pola dibuat dari batang. Berapa batang pada gambar ke-<b>${n}</b>?`,
+      String(c),[String(first*n),String(d*n),String(c+d),String(c-d),String(term(4)+n)],
+      [`The sticks go up by ${d} each time.`,`From figure 1 to figure ${n} there are ${n-1} jumps.`,`${first} + ${n-1} × ${d} = <b>${c}</b>`],[`Batang bertambah ${d} setiap kali.`,`Dari gambar 1 ke gambar ${n} ada ${n-1} loncatan.`,`${first} + ${n-1} × ${d} = <b>${c}</b>`]);
+    q.math=table(['Figure / Gambar','Sticks / Batang']);
+    return q;
+  },
+  fa_divisible:()=>{
+    const[d,seed]=uniqueGen('fa_divisible',()=>[pickA([3,4,6,9]),ri(1,999999)]);
+    const good=d*ri(Math.ceil(100/d),Math.floor(9999/d)), bad=[];
+    while(bad.length<3){ const v=pickA([ri(100,9999),d===6?3*(2*ri(20,900)+1):d===9?3*ri(40,3000):2*ri(60,4000)]); if(v%d&&!bad.includes(v)) bad.push(v); }
+    const rule={3:['The digit sum can be divided by 3.','Jumlah angkanya habis dibagi 3.'],4:['The last two digits make a number that can be divided by 4.','Dua angka terakhirnya habis dibagi 4.'],6:['It is even AND its digit sum can be divided by 3.','Genap DAN jumlah angkanya habis dibagi 3.'],9:['The digit sum can be divided by 9.','Jumlah angkanya habis dibagi 9.']}[d];
+    return faQ(`Which number is divisible by <b>${d}</b>?`,`Bilangan mana yang habis dibagi <b>${d}</b>?`,String(good),bad.map(String),
+      [rule[0],`<b>${good}</b> ÷ ${d} = ${good/d}`],[rule[1],`<b>${good}</b> ÷ ${d} = ${good/d}`]);
+  },
+  fa_tri_in_rect:()=>{
+    const[l,b]=uniqueGen('fa_tri_in_rect',()=>[ri(10,24),ri(5,9)]);
+    const A=l*b, c=A/2, u=v=>fmtN(v)+' cm²';
+    const q=faQ(`The area of the rectangle is <b>${A} cm²</b> and its breadth is ${b} cm. What is the area of the <b>shaded triangle</b>?`,`Luas persegi panjang <b>${A} cm²</b> dan lebarnya ${b} cm. Berapa luas <b>segitiga yang diarsir</b>?`,
+      u(c),[u(l),u(A),u(A-b),u(A*b/2),u(c+b)],
+      [`The diagonal cuts the rectangle into two equal triangles.`,`Triangle = ${A} ÷ 2 = <b>${u(c)}</b>`],[`Diagonal membagi persegi panjang menjadi dua segitiga sama besar.`,`Segitiga = ${A} ÷ 2 = <b>${u(c)}</b>`]);
+    q.math=svgBox(250,120,_rect(40,15,180,90,'#fff')+_poly([[40,15],[40,105],[220,105]],'#b8c6ee')+_txt(34,64,b+' cm',12,'#0984e3','end'));
+    return q;
+  },
+  fa_protractor_two:()=>{
+    const[th,left]=uniqueGen('fa_protractor_two',()=>[pickA([ri(3,16),ri(20,33)])*5,pickA([0,1])]);
+    const cx=170,cy=175,R=145, pt=(d,r)=>{ const a=d*Math.PI/180; return[+(cx+r*Math.cos(a)).toFixed(1),+(cy-r*Math.sin(a)).toFixed(1)]; };
+    let o=`<path d="M ${cx-R} ${cy} A ${R} ${R} 0 0 1 ${cx+R} ${cy} Z" fill="#f3f8ff" stroke="${_NS}" stroke-width="1.5"/>`;
+    for(let d=0;d<=180;d+=10){
+      const a=pt(d,R),z=pt(d,R-8),out=pt(d,R-18),inn=pt(d,R-36);
+      o+=`<line x1="${a[0]}" y1="${a[1]}" x2="${z[0]}" y2="${z[1]}" stroke="${_NS}"/>`;
+      o+=_txt(out[0],out[1],180-d,8.5,'#1a1a2e')+_txt(inn[0],inn[1],d,8.5,'#6c5ce7');
+    }
+    const base=left?180:0, end=left?180-th:th;
+    [base,end].forEach(d=>{ const e=pt(d,R+14); o+=`<line x1="${cx}" y1="${cy}" x2="${e[0]}" y2="${e[1]}" stroke="#d63031" stroke-width="2.4"/>`; });
+    const m=pt((base+end)/2,48); o+=_txt(m[0],m[1],'?',16,'#d63031');
+    const q=faQ(`What is the size of the angle between the two red lines?`,`Berapa besar sudut di antara dua garis merah?`,th+'°',[(180-th)+'°',(th+10)+'°',(180-th+10)+'°',(th-10)+'°',(th+20)+'°'],
+      [`Find the red line that lies on the bottom: it points to the <b>${left?'left':'right'}</b>.`,`Use the scale that shows <b>0</b> on that side.`,`The other line is at <b>${th}°</b>.`,th<90?`Check: the angle is acute, so it must be less than 90°.`:`Check: the angle is obtuse, so it must be more than 90°.`],
+      [`Cari garis merah yang ada di dasar: arahnya ke <b>${left?'kiri':'kanan'}</b>.`,`Pakai skala yang menunjukkan <b>0</b> di sisi itu.`,`Garis lainnya menunjuk <b>${th}°</b>.`,th<90?`Cek: sudutnya lancip, jadi harus kurang dari 90°.`:`Cek: sudutnya tumpul, jadi harus lebih dari 90°.`]);
+    q.math=svgBox(340,195,o); q._meta={th,left};
+    return q;
+  },
+
 };
 
 // ─────────────────────────────────────────────────────────────
@@ -3141,6 +3272,12 @@ const Parts=[
     topics:['dt_net_cube','dt_net_pyramid','dt_net_solid','dt_count_cubes','dt_cubes_fill','dt_same_cubes','dt_compound_edges','dt_prism_surface'] },
   { ch:19, section:{en:'Chapter 19 — Daily Test G: Capacity & Volume Problems',id:'Bab 19 — Ulangan Harian G: Kapasitas & Volume'},
     topics:['dt_container_order','dt_measuring_cup','dt_paint_need','dt_cups_fill','dt_water_left'] },
+  { ch:20, section:{en:'Chapter 20 — Final Assessment A: Decimals & Numbers',id:'Bab 20 — Ujian Akhir A: Desimal & Bilangan'},
+    topics:['fa_div_pow10','fa_count_005','fa_dec_div','fa_round_tenth','fa_neg_sub','fa_mul11','fa_divisible'] },
+  { ch:21, section:{en:'Chapter 21 — Final Assessment B: Percent, Fractions & Word Problems',id:'Bab 21 — Ujian Akhir B: Persen, Pecahan & Soal Cerita'},
+    topics:['fa_pct_of','fa_discount','fa_frac_div_whole','fa_savings','fa_sacks','fa_sticks'] },
+  { ch:22, section:{en:'Chapter 22 — Final Assessment C: Area, Angles & Circles',id:'Bab 22 — Ujian Akhir C: Luas, Sudut & Lingkaran'},
+    topics:['fa_tri_in_rect','dt_rect_length','fa_protractor_two','dt_isosceles','dt_circle_blanks','dt_trapezium','dt_net_pyramid','dt_brackets'] },
 ];
 
 // Topic display names
@@ -3246,6 +3383,21 @@ const topicNames={
   dt_paint_need:{en:'How Much More Is Needed',id:'Berapa Lagi yang Dibutuhkan'},
   dt_cups_fill:{en:'Cups to Fill a Container',id:'Cangkir untuk Mengisi Wadah'},
   dt_water_left:{en:'Water Left After Pouring',id:'Air yang Tersisa Setelah Dituang'},
+  fa_div_pow10:{en:'Divide by 100/1000',id:'Bagi 100/1000'},
+  fa_count_005:{en:'Count On in 0.05',id:'Loncat 0,05'},
+  fa_dec_div:{en:'Zero in the Quotient',id:'Nol pada Hasil Bagi'},
+  fa_round_tenth:{en:'Round to Tenths',id:'Bulatkan ke Persepuluhan'},
+  fa_neg_sub:{en:'Subtract from a Negative',id:'Pengurangan Bilangan Negatif'},
+  fa_mul11:{en:'Multiply by 11',id:'Kali 11'},
+  fa_divisible:{en:'Divisibility Rules',id:'Aturan Habis Dibagi'},
+  fa_pct_of:{en:'Percent of a Number',id:'Persen dari Bilangan'},
+  fa_discount:{en:'Sale Price',id:'Harga Setelah Diskon'},
+  fa_frac_div_whole:{en:'Fraction ÷ Whole Number',id:'Pecahan ÷ Bilangan Bulat'},
+  fa_savings:{en:'Two-Part Savings',id:'Tabungan Dua Tahap'},
+  fa_sacks:{en:'Repacking Rice',id:'Kemas Ulang Beras'},
+  fa_sticks:{en:'Stick Pattern',id:'Pola Batang'},
+  fa_tri_in_rect:{en:'Triangle in a Rectangle',id:'Segitiga dalam Persegi Panjang'},
+  fa_protractor_two:{en:'Protractor: Which Scale?',id:'Busur: Skala yang Mana?'},
 };
 
 // ─────────────────────────────────────────────────────────────

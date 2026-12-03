@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cek Dasar Matematika — AzMath</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Segoe UI',system-ui,sans-serif;background:#eef3ff;color:#1a1a2e;line-height:1.5}
+header{background:linear-gradient(135deg,#0984e3,#6c5ce7);color:#fff;padding:16px 20px}
+header a{color:#fff;font-size:.8rem}
+main{max-width:620px;margin:0 auto;padding:16px}
+section{background:#fff;border-radius:14px;padding:16px;margin-bottom:14px}
+h2{font-size:1rem;margin-bottom:8px}
+.q{padding:10px 0;border-top:1px solid #e3eaff}
+input[type=text]{margin-top:6px;font-size:1.05rem;padding:8px 10px;border:1.5px solid #c3cff0;border-radius:8px;width:160px}
+button{font-size:1rem;font-weight:700;padding:11px 18px;border:0;border-radius:10px;background:#0984e3;color:#fff;cursor:pointer;margin:0 8px 8px 0}
+table{width:100%;border-collapse:collapse;font-size:.9rem}
+td,th{border:1px solid #c3cff0;padding:6px 8px;text-align:left;vertical-align:top}
+</style>
+</head>
+<body>
+<header><a href="../">← Menu Kelas 6</a><h1>Cek Dasar Matematika</h1>
+<p>Santai saja, ini bukan ujian dan tidak ada nilai. Kalau belum tahu, boleh dikosongkan.</p></header>
+<main>
+<form id="f" autocomplete="off"></form>
+<button type="button" id="done">Selesai — lihat hasil (untuk orang tua)</button>
+<div id="out"></div>
+</main>
+<script>
+// [question, accepted answers]. Answers are typed, so a guess is unlikely to pass.
+const SECTIONS=[
+ {k:'A',name:'Nilai tempat',qs:[
+  ['Dalam bilangan 4,086, berapa nilai angka 8? (tulis sebagai desimal)',['0,08','8/100']],
+  ['45 ÷ 10 = …',['4,5']],
+  ['3,2 × 100 = …',['320']],
+  ['Mana yang lebih besar: 0,4 atau 0,25?',['0,4']]]},
+ {k:'B',name:'Kali dan bagi',qs:[
+  ['7 × 8 = …',['56']],['56 ÷ 7 = …',['8']],['624 ÷ 6 = …',['104']],['23 × 14 = …',['322']]]},
+ {k:'C',name:'Pecahan',qs:[
+  ['Sebuah kue dipotong 4 sama besar, 3 potong dimakan. Tulis bagian yang dimakan sebagai pecahan.',['3/4']],
+  ['1/2 + 1/4 = …',['3/4','6/8']],
+  ['2/3 dari 12 = …',['8']],
+  ['1/2 ÷ 2 = …',['1/4']]]},
+ {k:'D',name:'Persen',qs:[
+  ['50% dari 80 = …',['40']],['10% dari 300 = …',['30']],['1% dari 300 = …',['3']],['25% dari 200 = …',['50']]]},
+ {k:'E',name:'Bilangan negatif',qs:[
+  ['Mana yang lebih dingin: −5° atau −2°?',['-5']],
+  ['3 − 7 = …',['-4']],['−3 − 5 = …',['-8']],['−4 + 6 = …',['2']]]},
+ {k:'F',name:'Soal cerita',qs:[
+  ['Ada 4 kotak, tiap kotak berisi 12 pensil. Semua pensil dibagi rata ke 6 anak. Tiap anak dapat berapa?',['8']],
+  ['Harga tas Rp80.000, diskon 25%. Berapa rupiah yang dibayar?',['60000']],
+  ['There are 5 bags with 12 sweets in each bag. 10 children share all the sweets equally. How many sweets does each child get?',['6']],
+  ['A book costs $60. The price is reduced by 25%. What is the new price?',['45']]]}
+];
+
+// Indonesian style: "," is the decimal mark and "." groups thousands; "4.5" is also accepted as 4,5.
+function norm(s){
+  return String(s).toLowerCase().replace(/−|–/g,'-').replace(/rp|\$|°|%|\s/g,'')
+    .replace(/\.(?=\d{3}(\D|$))/g,'').replace(/\./g,',')
+    .replace(/(,\d*?)0+$/,'$1').replace(/,$/,'');
+}
+const isRight=(given,accepted)=>accepted.some(a=>norm(a)===norm(given));
+
+function level(n){
+  return n===4?['Sudah kuat','Lewati']:n>=2?['Setengah paham','Latihan singkat']:['Belum paham','Ajarkan dari awal pakai gambar atau benda'];
+}
+
+const KEY='azmath-diagnostic-g6';
+const form=document.getElementById('f');
+form.innerHTML=SECTIONS.map(s=>`<section><h2>Bagian ${s.k}</h2>`+s.qs.map((q,i)=>
+  `<div class="q"><label for="${s.k}${i}">${i+1}. ${q[0]}</label><br><input type="text" id="${s.k}${i}"></div>`).join('')+'</section>').join('');
+
+let saved={};
+try{ saved=JSON.parse(localStorage.getItem(KEY))||{}; }catch(e){}
+form.querySelectorAll('input').forEach(el=>{ el.value=saved[el.id]||''; });
+form.addEventListener('input',e=>{ saved[e.target.id]=e.target.value; try{ localStorage.setItem(KEY,JSON.stringify(saved)); }catch(err){} });
+form.addEventListener('submit',e=>e.preventDefault());
+
+document.getElementById('done').addEventListener('click',()=>{
+  const val=id=>document.getElementById(id).value;
+  const res=SECTIONS.map(s=>({s,ok:s.qs.map((q,i)=>isRight(val(s.k+i),q[1]))}));
+  const count=r=>r.ok.filter(Boolean).length;
+  const first=res.find(r=>count(r)<2)||res.find(r=>count(r)<4);
+  const f=res[5].ok, idOk=f[0]&&f[1], enOk=f[2]&&f[3];
+  const lang=idOk&&!enOk?'Soal bahasa Indonesia benar, soal bahasa Inggris belum: kemungkinan kendalanya bahasa.'
+    :!idOk?'Soal cerita bahasa Indonesia pun belum benar semua: pahami dulu ceritanya, ini bukan hanya soal bahasa.'
+    :'Soal cerita dalam dua bahasa benar.';
+  const out=document.getElementById('out');
+  out.innerHTML='<section><h2>Hasil</h2><table><tr><th>Bagian</th><th>Benar</th><th>Artinya</th><th>Tindakan</th></tr>'+
+    res.map(r=>`<tr><td>${r.s.k}. ${r.s.name}</td><td>${count(r)}/4</td><td>${level(count(r))[0]}</td><td>${level(count(r))[1]}</td></tr>`).join('')+
+    `</table><p style="margin:10px 0"><b>Bahasa:</b> ${lang}</p><p><b>Mulai dari:</b> ${first?first.s.name:'semua dasar sudah kuat, lanjut ke Bab 20–22'}</p>`+
+    '<h2 style="margin-top:14px">Jawaban yang perlu dibahas</h2>'+
+    (res.flatMap(r=>r.s.qs.map((q,i)=>r.ok[i]?'':`<div class="q">${r.s.k}${i+1}. ${q[0]}<br>Dijawab: <b class="given" data-id="${r.s.k}${i}"></b> · Kunci: <b>${q[1][0]}</b></div>`)).join('')||'<p>Tidak ada.</p>')+
+    '<p style="margin-top:12px"><button type="button" id="copy">Salin hasil</button><button type="button" id="print">Cetak / simpan PDF</button><button type="button" id="reset">Ulangi dari kosong</button></p></section>';
+  // typed text is inserted with textContent, never as HTML
+  out.querySelectorAll('.given').forEach(el=>{ el.textContent=val(el.dataset.id)||'(kosong)'; });
+  const summary=['Cek Dasar Matematika, '+new Date().toLocaleDateString('id-ID')]
+    .concat(res.map(r=>r.s.k+'. '+r.s.name+': '+count(r)+'/4 | '+r.s.qs.map((q,i)=>(i+1)+') '+(val(r.s.k+i)||'kosong')+(r.ok[i]?' ✓':' ✗')).join('; '))).join('\n');
+  document.getElementById('copy').onclick=e=>{
+    const fail=()=>prompt('Salin teks ini:',summary);
+    if(!navigator.clipboard) return fail();
+    navigator.clipboard.writeText(summary).then(()=>{ e.target.textContent='Tersalin ✓'; },fail);
+  };
+  document.getElementById('print').onclick=()=>window.print();
+  document.getElementById('reset').onclick=()=>{ if(!confirm('Hapus semua jawaban?'))return; saved={}; try{localStorage.removeItem(KEY);}catch(e){} form.reset(); form.querySelectorAll('input').forEach(el=>el.value=''); out.innerHTML=''; scrollTo(0,0); };
+  out.scrollIntoView();
+});
+</script>
+</body>
+</html>
