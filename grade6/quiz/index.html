@@ -201,6 +201,7 @@ body{font-family:'Segoe UI',system-ui,sans-serif;background:#eef3ff;min-height:1
   <div id="qArea"></div>
 </div>
 
+<script src="../training/plan.js"></script>
 <script>
 // ─────────────────────────────────────────────────────────────
 // Helpers
@@ -214,6 +215,11 @@ function mixed(w,n,d){return`${w}${frac(n,d)}`}
 let lang='en';
 function t(obj){ return typeof obj==='string'?obj:(obj[lang]||obj.en) }
 function updateChapterHeader(){
+  if(isDaily && !fromExamPractice){
+    document.getElementById('hTitle').textContent=(lang==='en'?'Daily Training — ':'Latihan Harian — ')+dayPlan.name;
+    document.getElementById('hSub').textContent=lang==='en'?'Grade 6 · 10 questions':'Kelas 6 · 10 soal';
+    return;
+  }
   if(fromExamPractice){
     document.getElementById('hTitle').textContent=lang==='en'?'Practice Weak Areas':'Latih Area Lemah';
     document.getElementById('hSub').textContent=lang==='en'?'From your exam · Grade 6 · Mathematics · Hints on':'Dari ujianmu · Kelas 6 · Matematika · Ada petunjuk';
@@ -3486,7 +3492,7 @@ function refillQueue(){
 
 function render(){
   if(cur>=queue.length){
-    if(!isExam && score<100 && queue.length<MAX_CHAPTER_Q){
+    if(!isDaily && !isExam && score<100 && queue.length<MAX_CHAPTER_Q){
       refillQueue();
     } else {
       renderDone();
@@ -3494,6 +3500,7 @@ function render(){
     }
   }
   answered=false;
+  shownAt=Date.now();
   hintUsed=false;
   selectedAnswer=null;
   renderDots();
@@ -3553,6 +3560,7 @@ function pick(l){
   const q=queue[cur];
   const ok=l===q.ans;
   if(!hintUsed) applyScore(ok);
+  recordDaily(ok);
   results[cur]=ok?'correct':'wrong';
   renderDots();
 
@@ -3571,7 +3579,7 @@ function pick(l){
   if(ok){
     const sm=streak>=3?`<span class="streak">🔥 ${streak}${lang==='en'?' in a row!':' berturut-turut!'}</span>`:'';
     fb.className='feedback show correct';
-    if(score>=100){
+    if(score>=100 && !isDaily){
       fb.innerHTML=`<strong>🏆 ${lang==='en'?'Perfect Score! Chapter mastered!':'Sempurna! Bab ini sudah dikuasai!'}</strong>${conceptBox}`;
       confetti();
       if(hintBtn) hintBtn.style.display='none';
@@ -3682,7 +3690,40 @@ function antiCluster(arr){
   return arr;
 }
 
+// ── daily training (?day=1): fixed length, results saved to the training API ──
+const isDaily=new URLSearchParams(window.location.search).get('day')!==null;
+const dayPlan=isDaily?PLAN[new Date().getDay()]:null;
+let dayAnswers=[], shownAt=Date.now(), daySaved=false;
+const dayId=Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,10);
+
+function buildDailyQueue(){
+  const list=[];
+  for(let i=0;i<QUESTIONS_PER_DAY;i++){
+    const topic=dayPlan.topics[i%dayPlan.topics.length];
+    const q=Generators[topic]();
+    q.topic=topic;
+    list.push(q);
+  }
+  shuffle(list); antiCluster(list);
+  list.forEach((q,i)=>{ q.tag={en:`Question ${i+1} of ${list.length}`,id:`Soal ${i+1} dari ${list.length}`}; });
+  return list;
+}
+function recordDaily(ok){
+  if(!isDaily||round>1) return;
+  dayAnswers.push({topic:queue[cur].topic,ok,hint:hintUsed,lang,sec:(Date.now()-shownAt)/1000});
+}
+function saveDaily(){
+  if(!isDaily||daySaved||!dayAnswers.length) return;
+  daySaved=true;
+  const data=JSON.stringify({id:dayId,plan:dayPlan.name,answers:dayAnswers});
+  const note=msg=>{ const p=document.createElement('p'); p.innerHTML=msg+' <a href="../training/">Latihan Harian</a>'; document.querySelector('.completion').appendChild(p); };
+  fetch('/api/session',{method:'POST',headers:{'Content-Type':'application/json'},body:data})
+    .then(r=>{ if(!r.ok) throw new Error(r.status); note('✅ Hasil tersimpan.'); })
+    .catch(()=>{ try{localStorage.setItem('azmath-pending',data);}catch(e){} note('⚠️ Belum tersimpan. Masuk sebagai akun anak di'); });
+}
+
 function buildInitialQueue(){
+  if(isDaily) return buildDailyQueue();
   let qNum=1;
   const activeParts=getActiveParts();
   // In single-chapter mode (not exam), generate 2 questions per topic for more practice + variety
@@ -3804,7 +3845,7 @@ function renderDone(){
       ${weakRowsHtml}
     </div>`:'';
   const weakCount=topicScores.filter(x=>x.s.wrong>0).length;
-  const adaptiveBtn=hasWeakness?`
+  const adaptiveBtn=hasWeakness&&!isDaily?`
     <button class="practice-btn" onclick="startAdaptive()">
       🎯 ${lang==='en'?'Practice Weak Areas':'Latih Area Lemah'}${isExam?` (${weakCount} ${lang==='en'?(weakCount===1?'topic':'topics'):'topik'})`:''}
     </button>`:'';
@@ -3822,10 +3863,11 @@ function renderDone(){
     ${weakReport}
     <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:8px">
       ${adaptiveBtn}
-      <button class="restart-btn" onclick="restart()">🔄 ${lang==='en'?'Start Over':'Mulai Ulang'}</button>
+      <button class="restart-btn" onclick="restart()" ${isDaily?'style="display:none"':''}>🔄 ${lang==='en'?'Start Over':'Mulai Ulang'}</button>
     </div>
   </div>`;
   if(score>=70) confetti();
+  saveDaily();
 }
 
 function startAdaptive(){
@@ -3878,10 +3920,10 @@ function confetti(){
   }
 }
 
+if(isDaily && new URLSearchParams(window.location.search).get('l')==='id') lang='id';
 queue=buildInitialQueue();
 results=new Array(queue.length).fill(null);
-updateChapterHeader();
-render();
+if(lang==='id'){ lang='en'; toggleLang(); } else { updateChapterHeader(); render(); }
 </script>
 </body>
 </html>

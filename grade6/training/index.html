@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Latihan Harian — AzMath</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Segoe UI',system-ui,sans-serif;background:#eef3ff;color:#1a1a2e;line-height:1.5}
+header{background:linear-gradient(135deg,#0984e3,#6c5ce7);color:#fff;padding:16px 20px}
+header a{color:#fff;font-size:.8rem}
+main{max-width:720px;margin:0 auto;padding:16px}
+section{background:#fff;border-radius:14px;padding:16px;margin-bottom:14px;overflow-x:auto}
+h2{font-size:1rem;margin-bottom:8px}
+input{display:block;font-size:1rem;padding:9px 10px;border:1.5px solid #c3cff0;border-radius:8px;width:100%;margin:4px 0 10px}
+button,.btn{display:inline-block;font-size:1rem;font-weight:700;padding:11px 18px;border:0;border-radius:10px;background:#0984e3;color:#fff;cursor:pointer;margin:6px 8px 0 0;text-decoration:none}
+button.plain{background:#dde6ff;color:#1a1a2e}
+table{width:100%;border-collapse:collapse;font-size:.85rem}
+td,th{border:1px solid #c3cff0;padding:5px 8px;text-align:left}
+.err{color:#d63031;font-weight:700}
+</style>
+</head>
+<body>
+<header><a href="../">← Menu Kelas 6</a><h1>Latihan Harian</h1></header>
+<main id="app"><section>Memuat…</section></main>
+<script src="plan.js"></script>
+<script>
+const app=document.getElementById('app');
+const NAMES={fa_sacks:'Beras (kemas ulang)',fa_discount:'Harga setelah diskon',fa_pct_of:'Persen dari bilangan',fa_frac_div_whole:'Pecahan ÷ bilangan',frac_add_diff:'Jumlah/kurang pecahan',simplify:'Sederhanakan pecahan',fa_div_pow10:'Bagi 100/1000',fa_dec_div:'Bagi desimal',fa_round_tenth:'Pembulatan',fa_neg_sub:'Pengurangan negatif',neg_context:'Negatif dalam cerita',fa_sticks:'Pola batang',fa_savings:'Tabungan dua tahap',fa_protractor_two:'Busur derajat',dt_isosceles:'Segitiga sama kaki',fa_tri_in_rect:'Segitiga dalam persegi panjang',dt_rect_length:'Panjang dari luas',dt_third_angle:'Sudut segitiga',fa_divisible:'Habis dibagi'};
+const day=d=>new Date(d).toLocaleDateString('sv-SE'); // YYYY-MM-DD in the device's own time zone
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+async function api(path,data){
+  const r=await fetch('/api/'+path,data===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+  if(!r.ok) throw Object.assign(new Error('api '+r.status),{status:r.status});
+  return r.json();
+}
+
+function loginView(msg){
+  app.innerHTML=`<section><h2>Masuk</h2><form id="f">
+    <label>Nama<input name="user" autocomplete="username" autocapitalize="none" required></label>
+    <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
+    <button>Masuk</button></form><p class="err">${msg||''}</p></section>`;
+  document.getElementById('f').onsubmit=async e=>{
+    e.preventDefault();
+    try{ await api('login',Object.fromEntries(new FormData(e.target))); start(); }
+    catch(err){ loginView(err.status===401?'Nama atau password salah.':err.status===429?'Terlalu sering salah. Coba lagi 15 menit lagi.':'Server belum bisa dihubungi.'); }
+  };
+}
+
+const tally=as=>{ const done=as.filter(a=>!a.hint); return{n:done.length,ok:done.filter(a=>a.ok).length}; };
+const pct=t=>t.n?Math.round(t.ok/t.n*100)+'% ('+t.ok+'/'+t.n+')':'–';
+
+function streak(sessions){
+  const days=new Set(sessions.map(s=>day(s.at))), d=new Date();
+  if(!days.has(day(d))) d.setDate(d.getDate()-1); // today not done yet does not break the streak
+  let n=0; while(days.has(day(d))){ n++; d.setDate(d.getDate()-1); }
+  return n;
+}
+
+function childView(sessions){
+  const p=PLAN[new Date().getDay()], done=sessions.some(s=>day(s.at)===day(Date.now()));
+  app.innerHTML=`<section><h2>Hari ini: ${p.name}</h2><p>${QUESTIONS_PER_DAY} soal, santai saja. Baca soalnya sampai habis ya.</p>
+    <p>${done?'✅ Latihan hari ini sudah selesai. Boleh ulang kalau mau.':'Belum dikerjakan.'}</p>
+    <a class="btn" href="../quiz/?day=1&l=id">Mulai (Bahasa Indonesia)</a>
+    <a class="btn" href="../quiz/?day=1&l=en">Start (English)</a></section>
+    <section><p>🔥 ${streak(sessions)} hari berturut-turut · ${new Set(sessions.map(s=>day(s.at))).size} hari latihan seluruhnya</p></section>`;
+}
+
+function parentView(sessions){
+  const all=sessions.flatMap(s=>s.answers), week=Date.now()-7*864e5;
+  const recent=sessions.filter(s=>new Date(s.at)>week).flatMap(s=>s.answers);
+  const topics=[...new Set(all.map(a=>a.topic))].map(t=>{
+    const of=l=>tally(l.filter(a=>a.topic===t));
+    return{t,total:of(all),week:of(recent),id:of(all.filter(a=>a.lang==='id')),en:of(all.filter(a=>a.lang==='en'))};
+  }).sort((a,b)=>(a.total.n?a.total.ok/a.total.n:1)-(b.total.n?b.total.ok/b.total.n:1));
+  const rows=[...sessions].reverse().slice(0,60).map(s=>{
+    const secs=s.answers.reduce((n,a)=>n+a.sec,0), t=tally(s.answers);
+    const fast=s.answers.filter(a=>a.sec<8).length, hints=s.answers.filter(a=>a.hint).length;
+    const langs=[...new Set(s.answers.map(a=>a.lang==='id'?'Indonesia':'Inggris'))].join(' + ');
+    return`<tr><td>${day(s.at)}</td><td>${esc(s.plan)}</td><td>${pct(t)}</td><td>${Math.max(1,Math.round(secs/60))} mnt</td><td>${langs}</td><td>${hints}</td><td>${fast}</td></tr>`;
+  }).join('');
+  app.innerHTML=sessions.length?`
+    <section><h2>Ringkasan</h2><p>🔥 ${streak(sessions)} hari berturut-turut · ${new Set(sessions.map(s=>day(s.at))).size} hari latihan</p>
+      <p>7 hari terakhir: <b>${pct(tally(recent))}</b> · Sepanjang waktu: <b>${pct(tally(all))}</b></p></section>
+    <section><h2>Per topik (yang paling lemah di atas)</h2><table><tr><th>Topik</th><th>7 hari</th><th>Semua</th><th>Indonesia</th><th>Inggris</th></tr>
+      ${topics.map(x=>`<tr><td>${esc(NAMES[x.t]||x.t)}</td><td>${pct(x.week)}</td><td>${pct(x.total)}</td><td>${pct(x.id)}</td><td>${pct(x.en)}</td></tr>`).join('')}</table>
+      <p>Soal yang memakai petunjuk tidak dihitung. Angka dari sedikit soal (di bawah 10) belum bisa disimpulkan.</p></section>
+    <section><h2>Riwayat</h2><table><tr><th>Tanggal</th><th>Materi</th><th>Benar</th><th>Lama</th><th>Bahasa</th><th>Petunjuk</th><th>Dijawab &lt; 8 dtk</th></tr>${rows}</table></section>`
+    :'<section><h2>Laporan</h2><p>Belum ada latihan yang tersimpan.</p></section>';
+}
+
+async function start(){
+  let me,sessions;
+  try{ me=await api('me'); }
+  catch(e){ return loginView(e.status===401?'':'Server belum bisa dihubungi.'); }
+  try{
+    // send a result that could not be saved earlier
+    const pending=localStorage.getItem('azmath-pending');
+    if(pending&&me.role==='child'){ await api('session',JSON.parse(pending)); localStorage.removeItem('azmath-pending'); }
+  }catch(e){}
+  try{ sessions=await api('sessions'); }
+  catch(e){ return loginView('Data belum bisa dibaca.'); }
+  (me.role==='parent'?parentView:childView)(sessions);
+  app.insertAdjacentHTML('beforeend',`<button class="plain" id="out">Keluar</button>${me.role==='parent'?'<button class="plain" onclick="print()">Cetak / PDF</button>':''}`);
+  document.getElementById('out').onclick=async()=>{ await api('logout',{}); loginView(); };
+}
+start();
+</script>
+</body>
+</html>
