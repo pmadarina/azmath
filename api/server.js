@@ -59,10 +59,11 @@ function cleanSession(b, user) {
   const answers = [];
   for (const a of b.answers) {
     if (!a || typeof a.topic !== 'string' || !/^[a-z0-9_]{2,40}$/.test(a.topic)) return null;
+    const num = v => (typeof v === 'string' && /^[-−\d.,]{1,20}$/.test(v) ? v : undefined);
     answers.push({
       topic: a.topic, ok: a.ok === true, hint: a.hint === true,
       lang: a.lang === 'id' ? 'id' : 'en',
-      level: a.level === 1 ? 1 : 2,
+      level: a.level === 1 ? 1 : 2, typed: num(a.typed), key: num(a.key),
       sec: Math.max(0, Math.min(3600, Math.round(+a.sec) || 0)),
     });
   }

@@ -79,12 +79,15 @@ function parentView(sessions){
     const langs=[...new Set(s.answers.map(a=>a.lang==='id'?'Indonesia':'Inggris'))].join(' + ');
     return`<tr><td>${day(s.at)}</td><td>${esc(s.plan)}</td><td>${pct(t)}</td><td>${Math.max(1,Math.round(secs/60))} mnt</td><td>${langs}</td><td>${hints}</td><td>${fast}</td></tr>`;
   }).join('');
+  const wrong=[...sessions].reverse().flatMap(s=>s.answers.filter(a=>!a.ok&&a.typed).map(a=>({a,at:s.at}))).slice(0,30)
+    .map(({a,at})=>`<tr><td>${day(at)}</td><td>${esc(NAMES[a.topic]||a.topic)}${a.level===1?' (dasar)':''}</td><td>${esc(a.typed)}</td><td>${esc(a.key)}</td></tr>`).join('');
   app.innerHTML=sessions.length?`
     <section><h2>Ringkasan</h2><p>🔥 ${streak(sessions)} hari berturut-turut · ${new Set(sessions.map(s=>day(s.at))).size} hari latihan</p>
       <p>7 hari terakhir: <b>${pct(tally(recent))}</b> · Sepanjang waktu: <b>${pct(tally(all))}</b></p></section>
     <section><h2>Per topik (yang paling lemah di atas)</h2><table><tr><th>Topik</th><th>Level sekarang</th><th>7 hari</th><th>Semua</th><th>Indonesia</th><th>Inggris</th></tr>
       ${topics.map(x=>`<tr><td>${esc(NAMES[x.t]||x.t)}</td><td>${x.level===1?'Dasar':'Biasa'}</td><td>${pct(x.week)}</td><td>${pct(x.total)}</td><td>${pct(x.id)}</td><td>${pct(x.en)}</td></tr>`).join('')}</table>
       <p>Level turun ke Dasar kalau benar 2 atau kurang dari 4 soal, dan naik lagi kalau benar 4 dari 5. Di persentase, soal yang memakai petunjuk tidak dihitung. Angka dari sedikit soal (di bawah 10) belum bisa disimpulkan.</p></section>
+    ${wrong?`<section><h2>Jawaban ketikan yang salah</h2><table><tr><th>Tanggal</th><th>Topik</th><th>Dia ketik</th><th>Seharusnya</th></tr>${wrong}</table></section>`:''}
     <section><h2>Riwayat</h2><table><tr><th>Tanggal</th><th>Materi</th><th>Benar</th><th>Lama</th><th>Bahasa</th><th>Petunjuk</th><th>Dijawab &lt; 8 dtk</th></tr>${rows}</table></section>`
     :'<section><h2>Laporan</h2><p>Belum ada latihan yang tersimpan.</p></section>';
 }
