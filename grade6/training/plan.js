@@ -9,3 +9,17 @@ const PLAN = {
   6: { name: 'Ulang campuran', topics: ['fa_sacks', 'fa_discount', 'fa_sticks', 'fa_frac_div_whole', 'fa_pct_of', 'fa_neg_sub', 'fa_div_pow10', 'fa_tri_in_rect', 'fa_savings', 'fa_divisible'] },
   0: { name: 'Santai: soal cerita', topics: ['fa_savings', 'fa_sticks', 'fa_pct_of', 'fa_sacks', 'fa_discount'] },
 };
+
+// Level per topic, replayed from the saved history. 2 = normal, 1 = basics.
+// Down: 2 or fewer right out of 4. Up again: at least 4 right out of 5. A hint counts as not right.
+function levelOf(sessions,topic){
+  let level=2, block=[];
+  [...sessions].sort((a,b)=>a.at<b.at?-1:1).forEach(s=>s.answers.forEach(a=>{
+    if(a.topic!==topic||(a.level||2)!==level) return;
+    block.push(a.ok&&!a.hint);
+    const right=block.filter(Boolean).length;
+    if(level===2&&block.length===4){ if(right<=2) level=1; block=[]; }
+    else if(level===1&&block.length===5){ if(right>=4) level=2; block=[]; }
+  }));
+  return level;
+}

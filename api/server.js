@@ -62,6 +62,7 @@ function cleanSession(b, user) {
     answers.push({
       topic: a.topic, ok: a.ok === true, hint: a.hint === true,
       lang: a.lang === 'id' ? 'id' : 'en',
+      level: a.level === 1 ? 1 : 2,
       sec: Math.max(0, Math.min(3600, Math.round(+a.sec) || 0)),
     });
   }

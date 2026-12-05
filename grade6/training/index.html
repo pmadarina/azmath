@@ -71,7 +71,7 @@ function parentView(sessions){
   const recent=sessions.filter(s=>new Date(s.at)>week).flatMap(s=>s.answers);
   const topics=[...new Set(all.map(a=>a.topic))].map(t=>{
     const of=l=>tally(l.filter(a=>a.topic===t));
-    return{t,total:of(all),week:of(recent),id:of(all.filter(a=>a.lang==='id')),en:of(all.filter(a=>a.lang==='en'))};
+    return{t,level:levelOf(sessions,t),total:of(all),week:of(recent),id:of(all.filter(a=>a.lang==='id')),en:of(all.filter(a=>a.lang==='en'))};
   }).sort((a,b)=>(a.total.n?a.total.ok/a.total.n:1)-(b.total.n?b.total.ok/b.total.n:1));
   const rows=[...sessions].reverse().slice(0,60).map(s=>{
     const secs=s.answers.reduce((n,a)=>n+a.sec,0), t=tally(s.answers);
@@ -82,9 +82,9 @@ function parentView(sessions){
   app.innerHTML=sessions.length?`
     <section><h2>Ringkasan</h2><p>🔥 ${streak(sessions)} hari berturut-turut · ${new Set(sessions.map(s=>day(s.at))).size} hari latihan</p>
       <p>7 hari terakhir: <b>${pct(tally(recent))}</b> · Sepanjang waktu: <b>${pct(tally(all))}</b></p></section>
-    <section><h2>Per topik (yang paling lemah di atas)</h2><table><tr><th>Topik</th><th>7 hari</th><th>Semua</th><th>Indonesia</th><th>Inggris</th></tr>
-      ${topics.map(x=>`<tr><td>${esc(NAMES[x.t]||x.t)}</td><td>${pct(x.week)}</td><td>${pct(x.total)}</td><td>${pct(x.id)}</td><td>${pct(x.en)}</td></tr>`).join('')}</table>
-      <p>Soal yang memakai petunjuk tidak dihitung. Angka dari sedikit soal (di bawah 10) belum bisa disimpulkan.</p></section>
+    <section><h2>Per topik (yang paling lemah di atas)</h2><table><tr><th>Topik</th><th>Level sekarang</th><th>7 hari</th><th>Semua</th><th>Indonesia</th><th>Inggris</th></tr>
+      ${topics.map(x=>`<tr><td>${esc(NAMES[x.t]||x.t)}</td><td>${x.level===1?'Dasar':'Biasa'}</td><td>${pct(x.week)}</td><td>${pct(x.total)}</td><td>${pct(x.id)}</td><td>${pct(x.en)}</td></tr>`).join('')}</table>
+      <p>Level turun ke Dasar kalau benar 2 atau kurang dari 4 soal, dan naik lagi kalau benar 4 dari 5. Di persentase, soal yang memakai petunjuk tidak dihitung. Angka dari sedikit soal (di bawah 10) belum bisa disimpulkan.</p></section>
     <section><h2>Riwayat</h2><table><tr><th>Tanggal</th><th>Materi</th><th>Benar</th><th>Lama</th><th>Bahasa</th><th>Petunjuk</th><th>Dijawab &lt; 8 dtk</th></tr>${rows}</table></section>`
     :'<section><h2>Laporan</h2><p>Belum ada latihan yang tersimpan.</p></section>';
 }

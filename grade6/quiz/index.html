@@ -202,6 +202,7 @@ body{font-family:'Segoe UI',system-ui,sans-serif;background:#eef3ff;min-height:1
 </div>
 
 <script src="../training/plan.js"></script>
+<script src="../training/levels.js"></script>
 <script>
 // ─────────────────────────────────────────────────────────────
 // Helpers
@@ -3693,15 +3694,16 @@ function antiCluster(arr){
 // ── daily training (?day=1): fixed length, results saved to the training API ──
 const isDaily=new URLSearchParams(window.location.search).get('day')!==null;
 const dayPlan=isDaily?PLAN[new Date().getDay()]:null;
-let dayAnswers=[], shownAt=Date.now(), daySaved=false;
+let dayAnswers=[], shownAt=Date.now(), daySaved=false, history_=[];
 const dayId=Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,10);
 
 function buildDailyQueue(){
   const list=[];
   for(let i=0;i<QUESTIONS_PER_DAY;i++){
     const topic=dayPlan.topics[i%dayPlan.topics.length];
-    const q=Generators[topic]();
-    q.topic=topic;
+    const level=EASY[topic]?levelOf(history_,topic):2;
+    const q=level===1?EASY[topic]():Generators[topic]();
+    q.topic=topic; q.level=level;
     list.push(q);
   }
   shuffle(list); antiCluster(list);
@@ -3710,7 +3712,7 @@ function buildDailyQueue(){
 }
 function recordDaily(ok){
   if(!isDaily||round>1) return;
-  dayAnswers.push({topic:queue[cur].topic,ok,hint:hintUsed,lang,sec:(Date.now()-shownAt)/1000});
+  dayAnswers.push({topic:queue[cur].topic,level:queue[cur].level,ok,hint:hintUsed,lang,sec:(Date.now()-shownAt)/1000});
 }
 function saveDaily(){
   if(!isDaily||daySaved||!dayAnswers.length) return;
@@ -3921,9 +3923,15 @@ function confetti(){
 }
 
 if(isDaily && new URLSearchParams(window.location.search).get('l')==='id') lang='id';
-queue=buildInitialQueue();
-results=new Array(queue.length).fill(null);
-if(lang==='id'){ lang='en'; toggleLang(); } else { updateChapterHeader(); render(); }
+function startQuiz(){
+  queue=buildInitialQueue();
+  results=new Array(queue.length).fill(null);
+  if(lang==='id'){ lang='en'; toggleLang(); } else { updateChapterHeader(); render(); }
+}
+// daily mode needs the history first, to pick each topic's level; without it everything is level 2
+if(isDaily){
+  fetch('/api/sessions').then(r=>r.ok?r.json():[]).then(s=>{ history_=s; }).catch(()=>{}).then(startQuiz);
+} else startQuiz();
 </script>
 </body>
 </html>
