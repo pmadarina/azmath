@@ -201,7 +201,7 @@ body{font-family:'Segoe UI',system-ui,sans-serif;background:#eef3ff;min-height:1
   <div id="qArea"></div>
 </div>
 
-<script src="../training/plan.js?v=4"></script>
+<script src="../training/plan.js?v=5"></script>
 <script src="../training/levels.js?v=2"></script>
 <script>
 // ─────────────────────────────────────────────────────────────
@@ -3504,7 +3504,7 @@ function render(){
   shownAt=Date.now();
   hintUsed=false;
   selectedAnswer=null;
-  if(isDaily&&round<=1&&!dayAnswers[cur]) adaptQuestion();
+  if(tracked()&&round<=1&&!dayAnswers[cur]) adaptQuestion();
   renderDots();
   renderMCQ(queue[cur]);
 }
@@ -3514,7 +3514,7 @@ function adaptQuestion(){
   const old=queue[cur];
   if(!EASY[old.topic]) return;
   const lv=levelOf(history_.concat([{at:'9',answers:dayAnswers.filter(Boolean)}]),old.topic);
-  if(lv===old.level) return;
+  if(lv===(old.level||2)) return;
   const seen=queue.map(x=>JSON.stringify(x.opts));
   let n;
   for(let i=0;i<8;i++){ n=lv===1?EASY[old.topic]():Generators[old.topic](); if(!seen.includes(JSON.stringify(n.opts))) break; }
@@ -3709,12 +3709,19 @@ function antiCluster(arr){
 const isDaily=new URLSearchParams(window.location.search).get('day')!==null;
 const dayPlan=isDaily?PLAN[new Date().getDay()]:null;
 let dayAnswers=[], shownAt=Date.now(), daySaved=false, history_=[];
-const dayId=Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,10);
+let dayId=Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,10);
+
+// Every practice (daily or a chapter) is tracked and adaptive; only the full exam is not.
+const tracked=()=>isDaily||(!isExam&&!fromExamPractice);
 
 function buildDailyQueue(){
   const list=[];
+  // topics that are not exam-ready yet get 3x the share of slots: the real exam level has to be reached
+  const wt={}, used={};
+  dayPlan.topics.forEach(tp=>{ wt[tp]=examReady(history_,tp)?1:3; used[tp]=0; });
   for(let i=0;i<QUESTIONS_PER_DAY;i++){
-    const topic=dayPlan.topics[i%dayPlan.topics.length];
+    const topic=dayPlan.topics.reduce((best,tp)=>(used[tp]/wt[tp]<used[best]/wt[best])?tp:best,dayPlan.topics[0]);
+    used[topic]++;
     const level=EASY[topic]?levelOf(history_,topic):2;
     const q=level===1?EASY[topic]():Generators[topic]();
     q.topic=topic; q.level=level;
@@ -3769,19 +3776,20 @@ function typedHtml(){
     </div></form>`;
 }
 function recordDaily(ok){
-  if(!isDaily||round>1||dayAnswers[cur]) return;   // the first answer counts, even if the language is switched
+  if(!tracked()||round>1||dayAnswers[cur]) return;   // the first answer counts, even if the language is switched
   const key=typedKey(queue[cur]);
   dayAnswers[cur]=({topic:queue[cur].topic,level:queue[cur].level,ok,hint:hintUsed,lang,sec:(Date.now()-shownAt)/1000,
     ...(key!==null&&{typed:queue[cur].typed,key})});
 }
 function saveDaily(){
-  if(!isDaily||daySaved||!dayAnswers.filter(Boolean).length) return;
+  if(!tracked()||daySaved||!dayAnswers.filter(Boolean).length) return;
   daySaved=true;
-  const data=JSON.stringify({id:dayId,plan:dayPlan.name,answers:dayAnswers.filter(Boolean)});
+  const data=JSON.stringify({id:dayId,plan:isDaily?dayPlan.name:'Bab '+(new URLSearchParams(location.search).get('ch')||'semua'),answers:dayAnswers.filter(Boolean)});
   const note=msg=>{ const p=document.createElement('p'); p.innerHTML=msg+' <a href="../training/">Latihan Harian</a>'; document.querySelector('.completion').appendChild(p); };
   fetch('/api/session',{method:'POST',headers:{'Content-Type':'application/json'},body:data})
     .then(r=>{ if(!r.ok) throw new Error(r.status); note('✅ Hasil tersimpan.'); })
-    .catch(()=>{ try{localStorage.setItem('azmath-pending',data);}catch(e){} note('⚠️ Belum tersimpan. Masuk sebagai akun anak di'); });
+    .catch(()=>{ if(!isDaily) return;   // a chapter run without the child login is simply not recorded
+      try{localStorage.setItem('azmath-pending',data);}catch(e){} note('⚠️ Belum tersimpan. Masuk sebagai akun anak di'); });
 }
 
 function buildInitialQueue(){
@@ -3959,6 +3967,7 @@ function restart(){
   isExam=_examParam!==null; fromExamPractice=false;   // back to whatever the URL asked for
   updateChapterHeader();
   score=0;nCorrect=0;nWrong=0;cur=0;streak=0;round=1;isAdaptive=false;
+  dayAnswers=[]; daySaved=false; dayId=Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,10);
   queue=buildInitialQueue();
   results=new Array(queue.length).fill(null);
   answered=false;
@@ -3988,8 +3997,8 @@ function startQuiz(){
   results=new Array(queue.length).fill(null);
   if(lang==='id'){ lang='en'; toggleLang(); } else { updateChapterHeader(); render(); }
 }
-// daily mode needs the history first, to pick each topic's level; without it everything is level 2
-if(isDaily){
+// adaptive practice needs the history first, to pick each topic's level; without it everything is level 2
+if(!isExam){
   fetch('/api/sessions').then(r=>r.ok?r.json():[]).then(s=>{ history_=s; }).catch(()=>{}).then(startQuiz);
 } else startQuiz();
 </script>
