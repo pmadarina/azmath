@@ -1,5 +1,6 @@
-// The plan is a sequence of exercises, not a weekly calendar: every finished exercise moves to the
-// next step, so doing two in a day moves the plan on twice. Shared by the training page and the quiz.
+// The plan is a sequence of exercises, not a weekly calendar. Where it goes next depends on how the
+// last exercise on the current step went (see nextStep), so doing two in a day can move it on twice.
+// Shared by the training page and the quiz.
 const QUESTIONS_PER_DAY = 10;
 const STEPS = [
   { name: 'Soal cerita: beras & diskon', topics: ['fa_sacks', 'fa_discount'] },
@@ -12,16 +13,34 @@ const STEPS = [
 ];
 const PLAN = STEPS;   // older name, kept for the readiness check
 
-// Next exercise: one step on from the number of exercises done so far. A step whose topics are all
-// exam-ready already is skipped, so the plan spends the time where the exam level is not reached yet.
+// Adaptive plan. Replays the daily exercises in order; for the step that was current:
+//   forward  if at least 8 of 10 were right at exam level (level 2, no hint),
+//   back one if 4 or fewer were right at all,
+//   otherwise repeat it, but after 3 tries on one step move on anyway (its topics come back later).
+// Steps whose topics are all exam-ready are skipped when moving forward.
+const STEP_RULE={forward:0.8, back:0.4, maxTries:3};
+const OLD_NAMES={'Santai: soal cerita':'Soal cerita'};
 function nextStep(sessions){
-  const done=sessions.filter(s=>s.answers&&!/^Bab /.test(s.plan||'')).length;
-  for(let k=0;k<STEPS.length;k++){
-    const i=(done+k)%STEPS.length, st=STEPS[i];
-    if(!st.topics.every(t=>examReady(sessions,t))) return {...st,index:i,number:done+1};
-  }
-  const i=done%STEPS.length;
-  return {...STEPS[i],index:i,number:done+1};
+  const sorted=[...sessions].sort((a,b)=>a.at<b.at?-1:1);
+  const ready=t=>examReady(sorted,t);
+  const skipFrom=i=>{ for(let k=0;k<STEPS.length;k++){ const j=(i+k)%STEPS.length; if(!STEPS[j].topics.every(ready)) return j; } return i%STEPS.length; };
+  let step=0, tries=0, n=0, last='';
+  sorted.forEach(s=>{
+    if(!s.answers||/^Bab /.test(s.plan||'')) return;
+    n++;
+    const name=OLD_NAMES[s.plan]||s.plan;
+    if(STEPS[step].name!==name) return;            // an exercise from the old weekday plan: counted, not judged
+    const total=s.answers.length||1;
+    const exam=s.answers.filter(a=>a.ok&&!a.hint&&(a.level||2)===2).length/total;
+    const any=s.answers.filter(a=>a.ok&&!a.hint).length/total;
+    tries++;
+    if(exam>=STEP_RULE.forward){ step=skipFrom(step+1); tries=0; last='maju'; }
+    else if(any<=STEP_RULE.back){ step=Math.max(0,step-1); tries=0; last='mundur'; }
+    else if(tries>=STEP_RULE.maxTries){ step=skipFrom(step+1); tries=0; last='lanjut'; }
+    else last='ulang';
+  });
+  step=skipFrom(step);
+  return {...STEPS[step],index:step,number:n+1,tries,last};
 }
 
 // Adaptive level per topic, replayed answer by answer from the saved history (and the answers of

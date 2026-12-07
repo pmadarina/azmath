@@ -23,7 +23,7 @@ td,th{border:1px solid #c3cff0;padding:5px 8px;text-align:left}
 <body>
 <header><a href="../">← Menu Kelas 6</a><h1>Latihan Harian</h1></header>
 <main id="app"><section>Memuat…</section></main>
-<script src="plan.js?v=6"></script>
+<script src="plan.js?v=7"></script>
 <script>
 const app=document.getElementById('app');
 const NAMES={fa_sacks:'Beras (kemas ulang)',fa_discount:'Harga setelah diskon',fa_pct_of:'Persen dari bilangan',fa_frac_div_whole:'Pecahan ÷ bilangan',frac_add_diff:'Jumlah/kurang pecahan',simplify:'Sederhanakan pecahan',fa_div_pow10:'Bagi 100/1000',fa_dec_div:'Bagi desimal',fa_round_tenth:'Pembulatan',fa_neg_sub:'Pengurangan negatif',neg_context:'Negatif dalam cerita',fa_sticks:'Pola batang',fa_savings:'Tabungan dua tahap',fa_protractor_two:'Busur derajat',dt_isosceles:'Segitiga sama kaki',fa_tri_in_rect:'Segitiga dalam persegi panjang',dt_rect_length:'Panjang dari luas',dt_third_angle:'Sudut segitiga',fa_divisible:'Habis dibagi'};
@@ -59,7 +59,7 @@ function streak(sessions){
 
 function childView(sessions){
   const p=nextStep(sessions), today=sessions.filter(s=>day(s.at)===day(Date.now())&&!/^Bab /.test(s.plan||'')).length;
-  app.innerHTML=`<section><h2>Latihan ke-${p.number}: ${p.name}</h2><p>${QUESTIONS_PER_DAY} soal, santai saja. Baca soalnya sampai habis ya.</p>
+  app.innerHTML=`<section><h2>Latihan ke-${p.number}: ${p.name}</h2>${{maju:'<p>🎉 Latihan sebelumnya bagus, jadi naik ke materi berikutnya.</p>',ulang:'<p>Materi ini diulang dulu sampai lancar di level ujian.</p>',mundur:'<p>Kita ulang materi sebelumnya dulu ya, supaya lebih kuat.</p>'}[p.last]||''}<p>${QUESTIONS_PER_DAY} soal, santai saja. Baca soalnya sampai habis ya.</p>
     <p>${today?`✅ Hari ini sudah ${today} latihan. Mau lanjut ke latihan berikutnya juga boleh.`:'Hari ini belum latihan.'}</p>
     <a class="btn" href="../quiz/?day=1&l=id">Mulai (Bahasa Indonesia)</a>
     <a class="btn" href="../quiz/?day=1&l=en">Start (English)</a></section>
@@ -82,7 +82,7 @@ function parentView(sessions){
   const wrong=[...sessions].reverse().flatMap(s=>s.answers.filter(a=>!a.ok&&a.typed).map(a=>({a,at:s.at}))).slice(0,30)
     .map(({a,at})=>`<tr><td>${day(at)}</td><td>${esc(NAMES[a.topic]||a.topic)}${a.level===1?' (dasar)':''}</td><td>${esc(a.typed)}</td><td>${esc(a.key)}</td></tr>`).join('');
   app.innerHTML=sessions.length?`
-    <section><h2>Ringkasan</h2><p>🔥 ${streak(sessions)} hari berturut-turut · ${new Set(sessions.map(s=>day(s.at))).size} hari latihan</p>
+    <section><h2>Ringkasan</h2><p>Langkah plan sekarang: <b>${esc(nextStep(sessions).name)}</b> (langkah ${nextStep(sessions).index+1} dari ${STEPS.length}). Maju kalau benar 8 dari 10 di level ujian, mundur kalau benar 4 atau kurang, selain itu diulang (paling banyak 3 kali).</p><p>🔥 ${streak(sessions)} hari berturut-turut · ${new Set(sessions.map(s=>day(s.at))).size} hari latihan</p>
       <p>7 hari terakhir: <b>${pct(tally(recent))}</b> · Sepanjang waktu: <b>${pct(tally(all))}</b></p></section>
     <section><h2>Per topik (yang paling lemah di atas)</h2><table><tr><th>Topik</th><th>Level sekarang</th><th>Siap ujian?</th><th>7 hari</th><th>Semua</th><th>Indonesia</th><th>Inggris</th></tr>
       ${topics.map(x=>`<tr><td>${esc(NAMES[x.t]||x.t)}</td><td>${x.level===1?'Dasar':'Biasa'}</td><td>${x.ready?'✅ ya':'belum'}</td><td>${pct(x.week)}</td><td>${pct(x.total)}</td><td>${pct(x.id)}</td><td>${pct(x.en)}</td></tr>`).join('')}</table>
