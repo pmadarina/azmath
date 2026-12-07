@@ -201,7 +201,7 @@ body{font-family:'Segoe UI',system-ui,sans-serif;background:#eef3ff;min-height:1
   <div id="qArea"></div>
 </div>
 
-<script src="../training/plan.js?v=5"></script>
+<script src="../training/plan.js?v=6"></script>
 <script src="../training/levels.js?v=2"></script>
 <script>
 // ─────────────────────────────────────────────────────────────
@@ -3707,7 +3707,7 @@ function antiCluster(arr){
 
 // ── daily training (?day=1): fixed length, results saved to the training API ──
 const isDaily=new URLSearchParams(window.location.search).get('day')!==null;
-const dayPlan=isDaily?PLAN[new Date().getDay()]:null;
+let dayPlan=null;   // set from the history before the quiz starts (nextStep)
 let dayAnswers=[], shownAt=Date.now(), daySaved=false, history_=[];
 let dayId=Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,10);
 
@@ -3999,7 +3999,8 @@ function startQuiz(){
 }
 // adaptive practice needs the history first, to pick each topic's level; without it everything is level 2
 if(!isExam){
-  fetch('/api/sessions').then(r=>r.ok?r.json():[]).then(s=>{ history_=s; }).catch(()=>{}).then(startQuiz);
+  fetch('/api/sessions').then(r=>r.ok?r.json():[]).then(s=>{ history_=s; }).catch(()=>{})
+    .then(()=>{ if(isDaily) dayPlan=nextStep(history_); startQuiz(); });
 } else startQuiz();
 </script>
 </body>

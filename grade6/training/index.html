@@ -23,7 +23,7 @@ td,th{border:1px solid #c3cff0;padding:5px 8px;text-align:left}
 <body>
 <header><a href="../">← Menu Kelas 6</a><h1>Latihan Harian</h1></header>
 <main id="app"><section>Memuat…</section></main>
-<script src="plan.js?v=5"></script>
+<script src="plan.js?v=6"></script>
 <script>
 const app=document.getElementById('app');
 const NAMES={fa_sacks:'Beras (kemas ulang)',fa_discount:'Harga setelah diskon',fa_pct_of:'Persen dari bilangan',fa_frac_div_whole:'Pecahan ÷ bilangan',frac_add_diff:'Jumlah/kurang pecahan',simplify:'Sederhanakan pecahan',fa_div_pow10:'Bagi 100/1000',fa_dec_div:'Bagi desimal',fa_round_tenth:'Pembulatan',fa_neg_sub:'Pengurangan negatif',neg_context:'Negatif dalam cerita',fa_sticks:'Pola batang',fa_savings:'Tabungan dua tahap',fa_protractor_two:'Busur derajat',dt_isosceles:'Segitiga sama kaki',fa_tri_in_rect:'Segitiga dalam persegi panjang',dt_rect_length:'Panjang dari luas',dt_third_angle:'Sudut segitiga',fa_divisible:'Habis dibagi'};
@@ -58,9 +58,9 @@ function streak(sessions){
 }
 
 function childView(sessions){
-  const p=PLAN[new Date().getDay()], done=sessions.some(s=>day(s.at)===day(Date.now()));
-  app.innerHTML=`<section><h2>Hari ini: ${p.name}</h2><p>${QUESTIONS_PER_DAY} soal, santai saja. Baca soalnya sampai habis ya.</p>
-    <p>${done?'✅ Latihan hari ini sudah selesai. Boleh ulang kalau mau.':'Belum dikerjakan.'}</p>
+  const p=nextStep(sessions), today=sessions.filter(s=>day(s.at)===day(Date.now())&&!/^Bab /.test(s.plan||'')).length;
+  app.innerHTML=`<section><h2>Latihan ke-${p.number}: ${p.name}</h2><p>${QUESTIONS_PER_DAY} soal, santai saja. Baca soalnya sampai habis ya.</p>
+    <p>${today?`✅ Hari ini sudah ${today} latihan. Mau lanjut ke latihan berikutnya juga boleh.`:'Hari ini belum latihan.'}</p>
     <a class="btn" href="../quiz/?day=1&l=id">Mulai (Bahasa Indonesia)</a>
     <a class="btn" href="../quiz/?day=1&l=en">Start (English)</a></section>
     <section><p>🔥 ${streak(sessions)} hari berturut-turut · ${new Set(sessions.map(s=>day(s.at))).size} hari latihan seluruhnya</p></section>`;
