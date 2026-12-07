@@ -201,7 +201,7 @@ body{font-family:'Segoe UI',system-ui,sans-serif;background:#eef3ff;min-height:1
   <div id="qArea"></div>
 </div>
 
-<script src="../training/plan.js?v=7"></script>
+<script src="../training/plan.js?v=8"></script>
 <script src="../training/levels.js?v=2"></script>
 <script>
 // ─────────────────────────────────────────────────────────────
@@ -3513,7 +3513,9 @@ function render(){
 function adaptQuestion(){
   const old=queue[cur];
   if(!EASY[old.topic]) return;
-  const lv=levelOf(history_.concat([{at:'9',answers:dayAnswers.filter(Boolean)}]),old.topic);
+  const today=[{at:'9',answers:dayAnswers.filter(Boolean)}];
+  // an "easier" exercise starts every topic at the basic level and climbs only on today's answers
+  const lv=isDaily&&dayPlan.easy?levelOf(today,old.topic,1):levelOf(history_.concat(today),old.topic);
   if(lv===(old.level||2)) return;
   const seen=queue.map(x=>JSON.stringify(x.opts));
   let n;
@@ -3722,7 +3724,7 @@ function buildDailyQueue(){
   for(let i=0;i<QUESTIONS_PER_DAY;i++){
     const topic=dayPlan.topics.reduce((best,tp)=>(used[tp]/wt[tp]<used[best]/wt[best])?tp:best,dayPlan.topics[0]);
     used[topic]++;
-    const level=EASY[topic]?levelOf(history_,topic):2;
+    const level=!EASY[topic]?2:dayPlan.easy?1:levelOf(history_,topic);
     const q=level===1?EASY[topic]():Generators[topic]();
     q.topic=topic; q.level=level;
     list.push(q);

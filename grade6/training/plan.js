@@ -15,10 +15,11 @@ const PLAN = STEPS;   // older name, kept for the readiness check
 
 // Adaptive plan. Replays the daily exercises in order; for the step that was current:
 //   forward  if at least 8 of 10 were right at exam level (level 2, no hint),
-//   back one if 4 or fewer were right at all,
-//   otherwise repeat it, but after 3 tries on one step move on anyway (its topics come back later).
+//   easier   if 4 or fewer were right at all: the same step again, every question starting at the basic
+//            level and climbing back up within the exercise as answers come in right,
+//   otherwise repeat it, as many times as it takes.
 // Steps whose topics are all exam-ready are skipped when moving forward.
-const STEP_RULE={forward:0.8, back:0.4, maxTries:3};
+const STEP_RULE={forward:0.8, easier:0.4};
 const OLD_NAMES={'Santai: soal cerita':'Soal cerita'};
 function nextStep(sessions){
   const sorted=[...sessions].sort((a,b)=>a.at<b.at?-1:1);
@@ -35,18 +36,17 @@ function nextStep(sessions){
     const any=s.answers.filter(a=>a.ok&&!a.hint).length/total;
     tries++;
     if(exam>=STEP_RULE.forward){ step=skipFrom(step+1); tries=0; last='maju'; }
-    else if(any<=STEP_RULE.back){ step=Math.max(0,step-1); tries=0; last='mundur'; }
-    else if(tries>=STEP_RULE.maxTries){ step=skipFrom(step+1); tries=0; last='lanjut'; }
+    else if(any<=STEP_RULE.easier) last='dasar';
     else last='ulang';
   });
   step=skipFrom(step);
-  return {...STEPS[step],index:step,number:n+1,tries,last};
+  return {...STEPS[step],index:step,number:n+1,tries,last,easy:last==='dasar'};
 }
 
 // Adaptive level per topic, replayed answer by answer from the saved history (and the answers of
 // the session in progress). 2 = exam level, 1 = basics. Right without a hint goes up, anything else goes down.
-function levelOf(sessions,topic){
-  let level=2;
+function levelOf(sessions,topic,start=2){
+  let level=start;
   [...sessions].sort((a,b)=>a.at<b.at?-1:1).forEach(s=>s.answers.forEach(a=>{
     if(!a||a.topic!==topic) return;
     level=(a.ok&&!a.hint)?2:1;
