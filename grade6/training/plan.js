@@ -10,16 +10,19 @@ const PLAN = {
   0: { name: 'Santai: soal cerita', topics: ['fa_savings', 'fa_sticks', 'fa_pct_of', 'fa_sacks', 'fa_discount'] },
 };
 
-// Level per topic, replayed from the saved history. 2 = normal, 1 = basics.
-// Down: 2 or fewer right out of 4. Up again: at least 4 right out of 5. A hint counts as not right.
+// Adaptive level per topic, replayed answer by answer from the saved history (and the answers of
+// the session in progress). 2 = exam level, 1 = basics. Right without a hint goes up, anything else goes down.
 function levelOf(sessions,topic){
-  let level=2, block=[];
+  let level=2;
   [...sessions].sort((a,b)=>a.at<b.at?-1:1).forEach(s=>s.answers.forEach(a=>{
-    if(a.topic!==topic||(a.level||2)!==level) return;
-    block.push(a.ok&&!a.hint);
-    const right=block.filter(Boolean).length;
-    if(level===2&&block.length===4){ if(right<=2) level=1; block=[]; }
-    else if(level===1&&block.length===5){ if(right>=4) level=2; block=[]; }
+    if(!a||a.topic!==topic) return;
+    level=(a.ok&&!a.hint)?2:1;
   }));
   return level;
+}
+// Ready for the exam: the last 3 answers at exam level were all right, without hints.
+function examReady(sessions,topic){
+  const last=[...sessions].sort((a,b)=>a.at<b.at?-1:1).flatMap(s=>s.answers)
+    .filter(a=>a.topic===topic&&(a.level||2)===2).slice(-3);
+  return last.length===3&&last.every(a=>a.ok&&!a.hint);
 }

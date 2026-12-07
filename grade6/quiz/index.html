@@ -201,7 +201,7 @@ body{font-family:'Segoe UI',system-ui,sans-serif;background:#eef3ff;min-height:1
   <div id="qArea"></div>
 </div>
 
-<script src="../training/plan.js?v=2"></script>
+<script src="../training/plan.js?v=4"></script>
 <script src="../training/levels.js?v=2"></script>
 <script>
 // ─────────────────────────────────────────────────────────────
@@ -3504,8 +3504,22 @@ function render(){
   shownAt=Date.now();
   hintUsed=false;
   selectedAnswer=null;
+  if(isDaily&&round<=1&&!dayAnswers[cur]) adaptQuestion();
   renderDots();
   renderMCQ(queue[cur]);
+}
+// Daily training adapts per answer: the level of this topic is worked out again from the history plus
+// the answers given so far today, and the question is swapped if its level no longer fits.
+function adaptQuestion(){
+  const old=queue[cur];
+  if(!EASY[old.topic]) return;
+  const lv=levelOf(history_.concat([{at:'9',answers:dayAnswers.filter(Boolean)}]),old.topic);
+  if(lv===old.level) return;
+  const seen=queue.map(x=>JSON.stringify(x.opts));
+  let n;
+  for(let i=0;i<8;i++){ n=lv===1?EASY[old.topic]():Generators[old.topic](); if(!seen.includes(JSON.stringify(n.opts))) break; }
+  n.topic=old.topic; n.level=lv; n.tag=old.tag;
+  queue[cur]=n;
 }
 
 function renderMCQ(q){
