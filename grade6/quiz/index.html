@@ -202,7 +202,7 @@ body{font-family:'Segoe UI',system-ui,sans-serif;background:#eef3ff;min-height:1
 </div>
 
 <script src="../training/plan.js?v=8"></script>
-<script src="../training/levels.js?v=2"></script>
+<script src="../training/levels.js?v=3"></script>
 <script>
 // ─────────────────────────────────────────────────────────────
 // Helpers
@@ -545,12 +545,42 @@ function compoundSVG(type){
   return svgBox(Math.ceil(2*x0+s+dx),Math.ceil(H),o+dots(pts));
 }
 
+// Discount picture: the price as a bar cut into equal parts (10% each, or 25% each for 25/75%).
+// Red parts = discount (not paid), green parts = what you pay. show=false hides the money labels.
+function discountBar(price,p,L='id',show=true){
+  const n=p%10===0?10:4, each=price/n, cut=Math.round(p/(100/n)), pct=100/n;
+  const fmt=v=>'$'+(Number.isInteger(v)?v:v.toFixed(2));
+  const cells=Array.from({length:n},(_,i)=>{
+    const off=i<cut;
+    return `<div style="flex:1;min-width:0;padding:6px 1px;text-align:center;font-size:.68rem;font-weight:700;line-height:1.2;
+      background:${off?'#ffe0e0':'#dff7e8'};color:${off?'#c0392b':'#1e8449'};border-right:${i<n-1?'1.5px solid #fff':'0'}">
+      ${pct}%${show?'<br>'+fmt(each):''}</div>`;}).join('');
+  const lbl=(w,c,txt)=>`<div style="flex:${w};text-align:center;font-size:.7rem;font-weight:800;color:${c}">${txt}</div>`;
+  return `<div style="margin:10px 0 4px;max-width:460px">
+    <div style="display:flex;border-radius:8px;overflow:hidden;border:2px solid #b2bec3">${cells}</div>
+    <div style="display:flex;margin-top:3px">${lbl(cut,'#c0392b',(L==='en'?'discount':'potongan')+' '+p+'%')}${lbl(n-cut,'#1e8449',(L==='en'?'you pay':'dibayar')+' '+(100-p)+'%')}</div>
+  </div>`;
+}
+// Step text for a discount: find one part first, then the discount, then the new price.
+function discountSteps(price,p){
+  const n=p%10===0?10:4, each=price/n, cut=p/(100/n), off=price*p/100, c=price-off, pct=100/n;
+  return[
+    [`${discountBar(price,p,'en')}${pct}% of $${price} = $${price} ÷ ${n} = $${each}`,
+     `${p}% = ${cut} parts → ${cut} × $${each} = <b>$${off}</b> (discount)`,
+     `New price = $${price} − $${off} = <b>$${c}</b>`],
+    [`${discountBar(price,p,'id')}${pct}% dari $${price} = $${price} ÷ ${n} = $${each}`,
+     `${p}% = ${cut} bagian → ${cut} × $${each} = <b>$${off}</b> (potongan)`,
+     `Harga baru = $${price} − $${off} = <b>$${c}</b>`]];
+}
+
+const DISCOUNT_TIP={en:'Find one part (10%) first, then the discount, then subtract. The answer is a <b>price</b>, not a %.',
+  id:'Cari 1 bagian (10%) dulu, lalu potongannya, lalu kurangi. Jawabannya <b>harga</b>, bukan %.'};
 // shared builder for the Final Assessment questions
 const faNeg=v=>v<0?'−'+(-v):String(v);
 function faQ(en,id,cor,wrongs,sEn,sId){
   const{opts,ans}=mkOpts(cor,wrongs);
   return{text:{en,id},math:null,isWord:true,opts,ans,steps:{en:sEn,id:sId},
-    concept:{en:sEn[0],id:sId[0]}};
+    concept:{en:sEn[0],id:sId[0]},withConcept(c){this.concept=c;return this;}};
 }
 
 const Generators={
@@ -3161,11 +3191,10 @@ const Generators={
       [`1% of ${n} = ${n} ÷ 100 = ${n/100}`,`${p}% = ${p} × ${n/100} = <b>${c}</b>`],[`1% dari ${n} = ${n} ÷ 100 = ${n/100}`,`${p}% = ${p} × ${n/100} = <b>${c}</b>`]);
   },
   fa_discount:()=>{
-    const[price,p]=uniqueGen('fa_discount',()=>[ri(4,30)*20,pickA([10,20,25,30,40,75])]);
+    const[price,p]=uniqueGen('fa_discount',()=>[Math.random()<.5?ri(4,30)*20:ri(5,60)*100,pickA([10,20,25,30,40,60,75])]);
     const off=price*p/100, c=price-off;
     return faQ(`A ticket costs $${price}. The price is reduced by ${p}% in a sale. What is the <b>new price</b>?`,`Harga tiket $${price}. Harganya diturunkan ${p}% saat obral. Berapa <b>harga barunya</b>?`,
-      '$'+c,['$'+off,'$'+price,'$'+(price+off),'$'+(price-p),'$'+(c+10)],
-      [`Discount = ${p}% of $${price} = $${off}`,`New price = $${price} − $${off} = <b>$${c}</b>`],[`Potongan = ${p}% dari $${price} = $${off}`,`Harga baru = $${price} − $${off} = <b>$${c}</b>`]);
+      '$'+c,['$'+off,'$'+price,'$'+(price+off),'$'+(price-p),'$'+(c+10)],...discountSteps(price,p)).withConcept(DISCOUNT_TIP);
   },
   fa_frac_div_whole:()=>{
     const[a,b,k]=uniqueGen('fa_frac_div_whole',()=>{ let x,y; do{ y=pickA([3,5,7,9,11]); x=ri(2,y-1); }while(gcd2(x,y)>1); return[x,y,x*ri(2,4)]; });

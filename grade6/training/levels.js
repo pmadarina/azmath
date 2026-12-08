@@ -7,6 +7,7 @@ function ez(key,params,make){
   const spare=isNaN(+cor)?[]:padNum(+cor,[],-1000);
   const q=faQ(en,id,String(cor),wrongs.concat(spare).map(String),sEn,sId);
   q._params=p;
+  if(key==='discount') q.concept=DISCOUNT_TIP;
   return q;
 }
 const EASY={
@@ -16,11 +17,13 @@ const EASY={
     s*w/p,[s*w,w/p,s+w,s*p],
     [`First, all together: ${s} × ${w} = ${s*w}`,`Then split into groups of ${p}: ${s*w} ÷ ${p} = <b>${s*w/p}</b>`],
     [`Pertama, kumpulkan semua: ${s} × ${w} = ${s*w}`,`Lalu bagi per ${p}: ${s*w} ÷ ${p} = <b>${s*w/p}</b>`]]),
-  fa_discount:()=>ez('discount',()=>[pickA([100,200,300,400]),pickA([10,25,50])],(h,p)=>[
-    `A toy costs $${h}. The discount is $${h*p/100}. The discount is money you do <b>not</b> pay. How many dollars do you pay?`,
-    `Harga mainan $${h}. Potongannya $${h*p/100}. Potongan adalah uang yang <b>tidak</b> perlu dibayar. Berapa dolar yang dibayar?`,
-    h-h*p/100,[h*p/100,h,h+h*p/100],
-    [`Pay = price − discount`,`${h} − ${h*p/100} = <b>${h-h*p/100}</b>`],[`Bayar = harga − potongan`,`${h} − ${h*p/100} = <b>${h-h*p/100}</b>`]]),
+  // Real exam-style numbers (e.g. $2000, 20%), with the picture in the question itself as support.
+  fa_discount:()=>ez('discount',()=>[pickA([500,800,1200,1500,2000,2500,3000,4000,4500,6000]),pickA([20,30,40,60,25,75])],(h,p)=>{
+    const off=h*p/100, c=h-off;
+    return[
+      `A bike costs $${h}. In a sale it has a <b>${p}% discount</b>. How many dollars do you pay?${discountBar(h,p,'en')}`,
+      `Harga sepeda $${h}. Saat obral ada <b>diskon ${p}%</b>. Berapa dolar yang dibayar?${discountBar(h,p,'id')}`,
+      c,[off,h,h+off,h-p,h-h/10],...discountSteps(h,p)];}),
   fa_pct_of:()=>ez('pct',()=>[pickA([10,50]),ri(2,20)*10],(p,n)=>[
     `${p}% of ${n} is ?`,`${p}% dari ${n} = ?`,n*p/100,[n-n*p/100,n,p],
     [p===50?`50% means half.`:`10% means divide by 10.`,`<b>${n*p/100}</b>`],[p===50?`50% artinya setengah.`:`10% artinya dibagi 10.`,`<b>${n*p/100}</b>`]]),
