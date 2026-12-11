@@ -27,6 +27,7 @@ section{background:#fff;border-radius:14px;padding:18px;margin-bottom:14px}
 .why{margin-top:14px;padding:12px;border-radius:10px;background:#fffbf0;border:2px solid #fdcb6e}
 .btn{display:inline-block;font-size:1rem;font-weight:700;padding:11px 18px;border:0;border-radius:10px;background:#0984e3;color:#fff;cursor:pointer;margin:12px 8px 0 0;text-decoration:none;font-family:inherit}
 svg{max-width:100%}
+.btn.plain{background:#dde6ff;color:#1a1a2e}
 .rank{text-align:center}
 .rank .num{font-size:2rem;font-weight:800;color:#6c5ce7}
 .bar{height:14px;background:#e8efff;border-radius:8px;overflow:hidden;margin:8px 0}
@@ -98,6 +99,21 @@ function options(right,wrongs,n=4){
   return{opts:mixed,ans:mixed.indexOf(right)};
 }
 
+// Four odd numbers, the first one is the outsider. Drawn again if another simple rule would also single out a different one.
+const isSquare=n=>Number.isInteger(Math.sqrt(n));
+const PROPS=[3,5,7,9,11,13].map(d=>n=>n%d===0).concat(isSquare,n=>{for(let d=2;d*d<=n;d++)if(n%d===0)return false;return n>1;});
+function oddNumbers(lv){
+  for(;;){
+    const k=pick([3,7,9,11]);
+    const same=lv===4?sample([3,5,7,9,11,13],3).map(m=>m*k):sample([9,25,49,81,121,169,225],3);
+    const out=2*ri(7,110)+1;
+    if(same.includes(out)||(lv===4?out%k===0:isSquare(out))) continue;
+    const nums=[out,...same];
+    const clash=PROPS.some(f=>{const v=nums.map(f),n=v.filter(Boolean).length;return(n===1&&!v[0])||(n===3&&v[0]);});
+    if(!clash) return[nums,k];
+  }
+}
+
 /* ---------- the six puzzle types ---------- */
 const TYPES={
   numbers:{name:T('Pola angka','Number pattern'),make(lv){
@@ -106,9 +122,19 @@ const TYPES={
     else if(lv===2){
       if(Math.random()<.5){const a=ri(1,9);s=[a];for(let i=1;i<5;i++)s.push(s[i-1]+2*i);why=T('Tambahannya makin besar: +2, +4, +6, +8.','The jump grows: +2, +4, +6, +8.');}
       else{const a=ri(2,5);s=[0,1,2,3,4].map(i=>a*2**i);why=T('Selalu dikali 2.','Multiply by 2 every time.');}
-    }else{
+    }else if(lv===3){
       const a=ri(2,9),b=ri(20,30),d=ri(2,5),e=ri(2,5);s=[a,b,a+d,b-e,a+2*d,b-2*e,a+3*d];
       why=T(`Ada dua pola selang-seling: posisi 1, 3, 5 ditambah ${d}; posisi 2, 4, 6 dikurangi ${e}.`,`Two patterns take turns: places 1, 3, 5 go up by ${d}; places 2, 4, 6 go down by ${e}.`);
+    }else if(lv===4){
+      const m=ri(1,3);
+      if(m===1){s=[ri(2,6)];for(let i=1;i<5;i++)s.push(s[i-1]*2+1);why=T('Dikali 2 lalu ditambah 1.','Multiply by 2, then add 1.');}
+      else if(m===2){const n=ri(2,5),k=ri(1,6);s=[0,1,2,3,4].map(i=>(n+i)**2+k);why=T(`Angka kuadrat ${n}², ${n+1}², ${n+2}²… lalu ditambah ${k}.`,`Square numbers ${n}², ${n+1}², ${n+2}²… plus ${k}.`);}
+      else{const a=ri(2,4);s=[0,1,2,3,4].map(i=>a*3**i);why=T('Selalu dikali 3.','Multiply by 3 every time.');}
+    }else{
+      const m=ri(1,3);
+      if(m===1){s=[ri(1,5),ri(4,9)];for(let i=2;i<7;i++)s.push(s[i-1]+s[i-2]);why=T('Tiap angka adalah jumlah dua angka sebelumnya.','Each number is the sum of the two before it.');}
+      else if(m===2){const k=ri(1,4);s=[ri(5,9)];for(let i=1;i<7;i++)s.push(i%2?s[i-1]*2:s[i-1]-k);why=T(`Bergantian: dikali 2, lalu dikurangi ${k}.`,`Take turns: multiply by 2, then take away ${k}.`);}
+      else{const a=ri(2,5),b=ri(30,50),d=ri(3,7);s=[a,b,a*2,b-d,a*4,b-2*d,a*8];why=T(`Dua pola selang-seling: posisi 1, 3, 5 dikali 2; posisi 2, 4, 6 dikurangi ${d}.`,`Two patterns take turns: places 1, 3, 5 double; places 2, 4, 6 go down by ${d}.`);}
     }
     const c=s.pop(), last=s[s.length-1];
     return{ask:T('Angka berapa berikutnya?','Which number comes next?'),
@@ -118,18 +144,22 @@ const TYPES={
 
   matrix:{name:T('Pola gambar','Picture grid'),make(lv){
     const sh=sample(SHAPES,3), col=sample(COLORS,3);
-    // level 1: shape per row, colour per column; 2: shape per row, count per column; 3: shapes shuffled diagonally
-    const spec=(r,c)=>lv===1?{shape:sh[r],color:col[c]}:lv===2?{shape:sh[r],count:c+1,color:col[0]}:{shape:sh[(r+c)%3],count:c+1,color:col[r]};
+    // 1: shape per row, colour per column; 2: count per column; 3: shapes move; 4: counts move too; 5: filling as well
+    const spec=(r,c)=>lv===1?{shape:sh[r],color:col[c]}:lv===2?{shape:sh[r],count:c+1,color:col[0]}:lv===3?{shape:sh[(r+c)%3],count:c+1,color:col[r]}
+      :lv===4?{shape:sh[(r+c)%3],count:(r+2*c)%3+1,color:col[r]}:{shape:sh[(r+c)%3],count:(r+2*c)%3+1,color:col[c],fill:r!==1};
     const cells=[];for(let r=0;r<3;r++)for(let c=0;c<3;c++)cells.push(r===2&&c===2?'?':fig(spec(r,c)));
     const a=spec(2,2), right=fig(a);
     const wrong=[...sh.filter(s=>s!==a.shape).map(s=>fig({...a,shape:s})),
-      ...(lv===1?col.filter(c=>c!==a.color).map(c=>fig({...a,color:c})):[1,2].map(n=>fig({...a,count:n})))];
+      ...(lv===1?col.filter(c=>c!==a.color).map(c=>fig({...a,color:c})):[1,2,3].filter(n=>n!==a.count).map(n=>fig({...a,count:n}))),
+      ...(lv===5?[fig({...a,fill:false}),fig({...a,color:col.find(c=>c!==a.color)})]:[])];
     return{ask:T('Gambar mana yang cocok di kotak kosong?','Which picture belongs in the empty box?'),
       show:`<div class="grid">${cells.map(x=>`<div class="cell">${x}</div>`).join('')}</div>`,
       ...options(right,shuffle(wrong)),
       why:[T('Tiap baris bentuknya sama, tiap kolom warnanya sama.','Each row has one shape, each column one colour.'),
         T('Tiap baris bentuknya sama, jumlahnya bertambah 1, 2, 3.','Each row has one shape and the number goes 1, 2, 3.'),
-        T('Tiap baris punya satu warna dan tiga bentuk berbeda. Jumlahnya 1, 2, 3 ke kanan.','Each row has one colour and three different shapes. The number goes 1, 2, 3 to the right.')][lv-1]};
+        T('Tiap baris punya satu warna dan tiga bentuk berbeda. Jumlahnya 1, 2, 3 ke kanan.','Each row has one colour and three different shapes. The number goes 1, 2, 3 to the right.'),
+        T('Tiap baris dan tiap kolom punya tiga bentuk berbeda dan tiga jumlah berbeda. Warnanya sama per baris.','Every row and column has three different shapes and three different amounts. Colour is the same along a row.'),
+        T('Cek satu per satu: bentuk dan jumlah tidak berulang di baris atau kolom, warna sama per kolom, dan hanya baris tengah yang kosong.','Check one thing at a time: shape and amount never repeat in a row or column, colour follows the column, and only the middle row is empty.')][lv-1]};
   }},
 
   odd:{name:T('Mana yang beda','Odd one out'),make(lv){
@@ -142,36 +172,62 @@ const TYPES={
       const sh=sample(SHAPES,4), c=pick(COLORS), f=Math.random()<.5;
       right=fig({shape:sh[0],color:c,fill:!f});wrong=sh.slice(1).map(s=>fig({shape:s,color:c,fill:f}));
       why=T(`Bentuknya semua beda, tapi hanya satu yang ${f?'kosong':'berisi warna'}.`,`All shapes differ, but only one is ${f?'empty':'filled'}.`);
-    }else{
+    }else if(lv===3){
       const p=pick(PIECES), ks=shuffle([0,1,2,3]);
       right=blocks(mirror(rot(p,ks[0])));wrong=ks.slice(1).map(k=>blocks(rot(p,k)));
       why=T('Tiga gambar adalah bentuk yang sama yang diputar. Yang satu dicerminkan (dibalik).','Three are the same shape turned around. One is flipped like in a mirror.');
+    }else{
+      const[nums,k]=oddNumbers(lv);
+      right=String(nums[0]);wrong=nums.slice(1).map(String);
+      why=lv===4?T(`Tiga angka habis dibagi ${k}, ${nums[0]} tidak.`,`Three numbers can be divided by ${k}; ${nums[0]} cannot.`)
+        :T(`Tiga angka adalah hasil kali angka yang sama (${wrong.map(n=>`${Math.sqrt(n)} × ${Math.sqrt(n)}`).join(', ')}), ${nums[0]} bukan.`,`Three are square numbers (${wrong.map(n=>`${Math.sqrt(n)} × ${Math.sqrt(n)}`).join(', ')}); ${nums[0]} is not.`);
     }
     return{ask:T('Mana yang berbeda dari yang lain?','Which one is different from the others?'),show:'',...options(right,wrong),why};
   }},
 
   analogy:{name:T('Analogi bentuk','Shape analogy'),make(lv){
+    if(lv===5){ // flip, then turn, applied to block figures
+      const[p1,p2]=sample(PIECES,2), k=ri(1,3), f=x=>rot(mirror(x),k);
+      const cell=x=>`<div class="cell">${x}</div>`, line=(l,r)=>`<div class="seq">${cell(l)}<span class="arrow">→</span>${cell(r)}</div>`;
+      const all=[0,1,2,3].flatMap(i=>[rot(p2,i),rot(mirror(p2),i)]).map(x=>blocks(x));
+      return{ask:T('Gambar pertama berubah jadi gambar kedua. Dengan aturan yang sama, apa pengganti tanda tanya?','The first picture turns into the second. Using the same rule, what replaces the question mark?'),
+        show:line(blocks(p1),blocks(f(p1)))+'<div style="height:8px"></div>'+line(blocks(p2),'?'),
+        ...options(blocks(f(p2)),shuffle(all)),
+        why:T(`Dicerminkan (kiri-kanan dibalik), lalu diputar ${k} kali seperempat searah jarum jam.`,`Flipped left to right, then turned ${k} quarter turn(s) clockwise.`)};
+    }
     const[s1,s2]=sample(SHAPES,2), color=pick(COLORS);
-    const change=x=>lv===1?{...x,fill:!x.fill}:lv===2?{...x,count:x.count+1}:{...x,fill:!x.fill,count:x.count+1};
+    const color2=pick(COLORS.filter(c=>c!==color));
+    const change=x=>lv===1?{...x,fill:!x.fill}:lv===2?{...x,count:x.count+1}:lv===3?{...x,fill:!x.fill,count:x.count+1}:{...x,fill:!x.fill,count:x.count+1,color:color2};
     const base={shape:s1,color,count:lv===1?1:ri(1,2),fill:lv===1?false:Math.random()<.5};
     const other={...base,shape:s2}, a=change(other);
-    const wrong=[other,{...a,fill:!a.fill},change(base),{...a,count:a.count===3?1:a.count+1},{...a,shape:s1}].map(fig);
+    const wrong=[other,{...a,fill:!a.fill},change(base),{...a,count:a.count===3?1:a.count+1},{...a,shape:s1},...(lv===4?[{...a,color}]:[])].map(fig);
     const box=x=>`<div class="cell">${x}</div>`, row=(l,r)=>`<div class="seq">${box(l)}<span class="arrow">→</span>${box(r)}</div>`;
     return{ask:T('Gambar pertama berubah jadi gambar kedua. Dengan aturan yang sama, apa pengganti tanda tanya?','The first picture turns into the second. Using the same rule, what replaces the question mark?'),
       show:row(fig(base),fig(change(base)))+'<div style="height:8px"></div>'+row(fig(other),'?'),
       ...options(fig(a),shuffle(wrong)),
       why:[T('Warna isinya dibalik: kosong jadi penuh.','The filling swaps: empty becomes full.'),
         T('Jumlahnya bertambah 1.','There is 1 more.'),
-        T('Dua perubahan sekaligus: jumlahnya bertambah 1 dan isinya dibalik.','Two changes at once: 1 more, and the filling swaps.')][lv-1]};
+        T('Dua perubahan sekaligus: jumlahnya bertambah 1 dan isinya dibalik.','Two changes at once: 1 more, and the filling swaps.'),
+        T('Tiga perubahan: jumlahnya bertambah 1, isinya dibalik, dan warnanya ganti.','Three changes: 1 more, the filling swaps, and the colour changes.')][lv-1]};
   }},
 
   turn:{name:T('Putar & cermin','Turn & mirror'),make(lv){
     const p=rot(pick(PIECES),ri(0,3));
     if(lv===3){
-      return{ask:T('Mana bayangan gambar ini di cermin (kiri-kanan dibalik)?','Which is the mirror image (left and right swapped)?'),
+      return{ask:T('Mana bayangan gambar ini di cermin?','Which is the mirror image of this shape?'),
         show:`<div class="seq"><div class="cell">${blocks(p)}</div></div>`,
         ...options(blocks(mirror(p)),[1,2,3].map(k=>blocks(rot(p,k)))),
         why:T('Di cermin, sisi kiri pindah ke kanan. Gambar yang hanya diputar bukan bayangan cermin.','A mirror moves the left side to the right. A shape that is only turned is not a mirror image.')};
+    }
+    if(lv>=4){
+      const k=pick([1,3]), right=lv===4?mirror(rot(p,k)):rot(rot(mirror(p),2),3);
+      const all=[0,1,2,3].flatMap(i=>[rot(p,i),rot(mirror(p),i)]).map(x=>blocks(x));
+      const q=k===1?T('searah jarum jam','clockwise'):T('berlawanan jarum jam','anticlockwise');
+      return{ask:lv===4?T(`Putar seperempat ${q.id}, lalu cerminkan. Jadi yang mana?`,`Make a quarter turn ${q.en}, then mirror it. Which do you get?`)
+          :T('Cerminkan, lalu putar setengah, lalu putar seperempat berlawanan jarum jam. Jadi yang mana?','Mirror it, make a half turn, then a quarter turn anticlockwise. Which do you get?'),
+        show:`<div class="seq"><div class="cell">${blocks(p)}</div></div>`,
+        ...options(blocks(right),shuffle(all)),
+        why:T('Kerjakan satu langkah demi satu langkah, bayangkan hasil tiap langkah sebelum lanjut.','Do one step at a time and picture each result before the next.')};
     }
     const k=lv===1?1:pick([2,3]);
     const name={1:T('seperempat putaran searah jarum jam','a quarter turn clockwise'),2:T('setengah putaran','a half turn'),3:T('seperempat putaran berlawanan jarum jam','a quarter turn anticlockwise')}[k];
@@ -182,13 +238,15 @@ const TYPES={
   }},
 
   order:{name:T('Teka-teki urutan','Ordering puzzle'),make(lv){
-    const n=lv===3?5:4, names=sample(['Ani','Budi','Citra','Dito','Eka','Fajar','Gita','Hana'],n); // tallest first
+    const n=[4,4,5,6,7][lv-1], names=sample(['Ani','Budi','Citra','Dito','Eka','Fajar','Gita','Hana'],n); // tallest first
     let clues=[...Array(n-1)].map((_,i)=>{
       const a=names[i],b=names[i+1];
       return lv>1&&Math.random()<.5?T(`${b} lebih pendek dari ${a}.`,`${b} is shorter than ${a}.`):T(`${a} lebih tinggi dari ${b}.`,`${a} is taller than ${b}.`);
     });
     if(lv>1) clues=shuffle(clues); // level 1 lists the clues in order
-    const[i,q]=lv===3?pick([[1,T('nomor 2 paling tinggi','the second tallest')],[n-2,T('nomor 2 paling pendek','the second shortest')]])
+    const[i,q]=lv===5?pick([[3,T('tepat di tengah urutan tinggi','exactly in the middle by height')],[2,T('nomor 3 paling tinggi','the third tallest')],[n-3,T('nomor 3 paling pendek','the third shortest')]])
+      :lv===4?pick([[2,T('nomor 3 paling tinggi','the third tallest')],[n-3,T('nomor 3 paling pendek','the third shortest')]])
+      :lv===3?pick([[1,T('nomor 2 paling tinggi','the second tallest')],[n-2,T('nomor 2 paling pendek','the second shortest')]])
       :pick([[0,T('paling tinggi','the tallest')],[n-1,T('paling pendek','the shortest')]]);
     return{ask:T(`Siapa yang ${q.id}?`,`Who is ${q.en}?`),
       show:`<div style="background:#f4f6ff;border-radius:10px;padding:12px 14px" data-clues></div>`,clues,
@@ -198,9 +256,13 @@ const TYPES={
 };
 
 /* ---------- player level: stars add up and never go down ---------- */
-// a right answer is worth as many stars as the puzzle's level (1-3)
+// a right answer is worth as many stars as the puzzle's level (1-5)
 let stars=store.get('azmath-logic-stars',0);
-const PER_LEVEL=15;
+const PER_LEVEL=25;
+const MAX=5;
+// a type is mastered when at least 4 of its last 5 answers at the top level were right
+const runs=store.get('azmath-logic-top',{});
+const mastered=k=>(runs[k]||[]).length===5&&runs[k].filter(Boolean).length>=4;
 const RANKS=[T('Pemula','Beginner'),T('Pengamat','Observer'),T('Pemecah Pola','Pattern Solver'),T('Detektif','Detective'),T('Ahli Logika','Logic Expert'),T('Master Logika','Logic Master')];
 const playerLevel=n=>Math.floor(n/PER_LEVEL)+1;
 const rank=n=>RANKS[Math.min(playerLevel(n),RANKS.length)-1];
@@ -211,11 +273,17 @@ function rankCard(){
     <p>⭐ ${stars} · ${id?`${PER_LEVEL-got} bintang lagi ke Level ${playerLevel(stars)+1}`:`${PER_LEVEL-got} more stars to Level ${playerLevel(stars)+1}`}</p></div>`;
 }
 
-/* ---------- session: one puzzle of each type ---------- */
+/* ---------- session: goes on until "Selesai"; every six puzzles cover all six types ---------- */
+let bag=[],ended=false;
+function draw(){
+  if(!bag.length) bag=shuffle(Object.keys(TYPES));
+  const type=bag.pop(), lv=levels[type]||1;
+  return{type,lv,...TYPES[type].make(lv)};
+}
 let queue=[],cur=0,score=0,earned=0,startStars=0,chosen=null;
 
 function start(){
-  queue=shuffle(Object.keys(TYPES)).map(k=>{const lv=levels[k]||1;return{type:k,lv,...TYPES[k].make(lv)};});
+  bag=[];ended=false;queue=[draw()];
   cur=0;score=0;earned=0;startStars=stars;chosen=null;render();
 }
 
@@ -227,20 +295,22 @@ function render(){
   document.getElementById('back').textContent=lang==='id'?'← Latihan Harian':'← Daily practice';
   document.documentElement.lang=lang;
   if(!queue.length) return menu();
-  if(cur>=queue.length) return done();
+  if(ended) return done();
   const q=queue[cur], answered=chosen!==null, ok=chosen===q.ans;
   app.innerHTML=`<section>
-    <span class="tag">${cur+1} / ${queue.length} · ${t(TYPES[q.type].name)} · Level ${q.lv}</span>
+    <span class="tag">${lang==='id'?'Soal':'Puzzle'} ${cur+1} · ${t(TYPES[q.type].name)} · Level ${q.lv}</span>
     <p class="ask">${t(q.ask)}</p>${q.show}
     <div class="opts">${q.opts.map((o,i)=>`<button class="opt${answered&&i===q.ans?' right':answered&&i===chosen?' wrong':''}" data-i="${i}" ${answered?'disabled':''}>${o}</button>`).join('')}</div>
     ${answered?`<div class="why"><b>${ok?(lang==='id'?'✅ Benar!':'✅ Correct!'):(lang==='id'?'❌ Belum tepat.':'❌ Not quite.')}</b><br>${t(q.why)}</div>
     <button class="btn" id="next">${lang==='id'?'Lanjut →':'Next →'}</button>`:''}
+    <button class="btn plain" id="stop">${lang==='id'?'Selesai':'Finish'}</button>
   </section>`;
+  document.getElementById('stop').onclick=()=>{ended=true;render();window.scrollTo(0,0);};
   const box=app.querySelector('[data-clues]');
   if(box) box.innerHTML=q.clues.map(c=>`<p>• ${t(c)}</p>`).join('');
   app.querySelectorAll('.opt').forEach(b=>b.onclick=()=>answer(+b.dataset.i));
   const next=document.getElementById('next');
-  if(next) next.onclick=()=>{cur++;chosen=null;render();window.scrollTo(0,0);};
+  if(next) next.onclick=()=>{queue.push(draw());cur++;chosen=null;render();window.scrollTo(0,0);};
 }
 
 // each type has its own level: up after a right answer, down after a wrong one
@@ -248,7 +318,8 @@ function answer(i){
   const q=queue[cur];chosen=i;
   const right=i===q.ans;
   if(right){score++;earned+=q.lv;stars+=q.lv;store.set('azmath-logic-stars',stars);}
-  levels[q.type]=Math.min(3,Math.max(1,q.lv+(right?1:-1)));
+  levels[q.type]=Math.min(MAX,Math.max(1,q.lv+(right?1:-1)));
+  if(q.lv===MAX){runs[q.type]=[...(runs[q.type]||[]),right].slice(-5);store.set('azmath-logic-top',runs);}
   store.set('azmath-logic-levels',levels);
   render();
 }
@@ -256,17 +327,18 @@ function answer(i){
 function menu(){
   const id=lang==='id';
   app.innerHTML=`<section>${rankCard()}</section>
-  <section><ul class="types">${Object.keys(TYPES).map(k=>{const lv=levels[k]||1;return `<li><span>${t(TYPES[k].name)}</span><span class="stars">${'★'.repeat(lv)}${'☆'.repeat(3-lv)}</span></li>`;}).join('')}</ul>
+  <section><ul class="types">${Object.keys(TYPES).map(k=>{const lv=levels[k]||1;return `<li><span>${t(TYPES[k].name)}</span><span class="stars">${mastered(k)?'✅ ':''}${'★'.repeat(lv)}${'☆'.repeat(MAX-lv)}</span></li>`;}).join('')}</ul>
     <p style="font-size:.85rem;margin-top:8px">${id?'★ = tingkat kesulitan. Benar naik, salah turun. Makin sulit, makin banyak bintang yang didapat.':'★ = difficulty. Right goes up, wrong goes down. Harder puzzles give more stars.'}</p>
+    <p style="font-size:.85rem;margin-top:6px"><b>${id?'Target: level 5 di semua jenis (✅ = benar 4 dari 5 di level 5).':'Goal: level 5 in every type (✅ = 4 of the last 5 right at level 5).'}</b> ${Object.keys(TYPES).filter(mastered).length}/6</p>
     <button class="btn" id="go">${id?'Mulai main':'Start'}</button></section>`;
   document.getElementById('go').onclick=start;
 }
 
 function done(){
-  const id=lang==='id';
+  const id=lang==='id', total=cur+(chosen!==null?1:0), part=total?score/total:0;
   app.innerHTML=`<section style="text-align:center">
-    <p style="font-size:2.4rem">${score>=5?'🏆':score>=3?'⭐':'💪'}</p>
-    <p class="ask">${id?`Benar ${score} dari ${queue.length} · +${earned} bintang`:`${score} of ${queue.length} correct · +${earned} stars`}</p>
+    <p style="font-size:2.4rem">${part>=.8?'🏆':part>=.5?'⭐':'💪'}</p>
+    <p class="ask">${id?`Benar ${score} dari ${total} · +${earned} bintang`:`${score} of ${total} correct · +${earned} stars`}</p>
     ${playerLevel(stars)>playerLevel(startStars)?`<p class="why"><b>🎉 ${id?'Naik level!':'Level up!'}</b></p>`:''}
     ${rankCard()}
     <p>${id?'Teka-teki berikutnya menyesuaikan levelnya.':'The next puzzles adjust to your level.'}</p>
