@@ -47,7 +47,7 @@ function loginView(msg){
   };
 }
 
-const tally=as=>{ const done=as.filter(a=>!a.hint); return{n:done.length,ok:done.filter(a=>a.ok).length}; };
+const tally=as=>({n:as.length,ok:as.filter(a=>a.ok&&!a.hint).length}); // a hinted question counts as wrong
 const pct=t=>t.n?Math.round(t.ok/t.n*100)+'% ('+t.ok+'/'+t.n+')':'–';
 
 function streak(sessions){
@@ -87,7 +87,7 @@ function parentView(sessions){
       <p>7 hari terakhir: <b>${pct(tally(recent))}</b> · Sepanjang waktu: <b>${pct(tally(all))}</b></p></section>
     <section><h2>Per topik (yang paling lemah di atas)</h2><table><tr><th>Topik</th><th>Level sekarang</th><th>Siap ujian?</th><th>7 hari</th><th>Semua</th><th>Indonesia</th><th>Inggris</th></tr>
       ${topics.map(x=>`<tr><td>${esc(NAMES[x.t]||x.t)}</td><td>${x.level===1?'Dasar':'Biasa'}</td><td>${x.ready?'✅ ya':'belum'}</td><td>${pct(x.week)}</td><td>${pct(x.total)}</td><td>${pct(x.id)}</td><td>${pct(x.en)}</td></tr>`).join('')}</table>
-      <p>Level menyesuaikan tiap jawaban: salah (atau pakai petunjuk) turun ke Dasar, benar naik lagi ke Biasa, dan soal berikutnya langsung mengikuti. "Siap ujian" kalau 3 soal level Biasa terakhir benar semua tanpa petunjuk. Di persentase, soal yang memakai petunjuk tidak dihitung. Angka dari sedikit soal (di bawah 10) belum bisa disimpulkan.</p></section>
+      <p>Level menyesuaikan tiap jawaban: salah (atau pakai petunjuk) turun ke Dasar, benar naik lagi ke Biasa, dan soal berikutnya langsung mengikuti. "Siap ujian" kalau 3 soal level Biasa terakhir benar semua tanpa petunjuk. Soal yang memakai petunjuk dihitung salah. Angka dari sedikit soal (di bawah 10) belum bisa disimpulkan.</p></section>
     ${wrong?`<section><h2>Jawaban ketikan yang salah</h2><table><tr><th>Tanggal</th><th>Topik</th><th>Dia ketik</th><th>Seharusnya</th></tr>${wrong}</table></section>`:''}
     <section><h2>Riwayat</h2><table><tr><th>Tanggal</th><th>Materi</th><th>Benar</th><th>Lama</th><th>Bahasa</th><th>Petunjuk</th><th>Dijawab &lt; 8 dtk</th></tr>${rows}</table></section>`
     :'<section><h2>Laporan</h2><p>Belum ada latihan yang tersimpan.</p></section>';

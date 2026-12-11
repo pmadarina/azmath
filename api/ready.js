@@ -21,8 +21,8 @@ function check(sessions, now = Date.now()) {
   const notReady = topics.filter(t => !ctx.examReady(sessions, t));
   const since = now - RULE.days * 864e5;
   const recent = sessions.filter(s => new Date(s.at) >= since);
-  const exam = recent.flatMap(s => s.answers).filter(a => (a.level || 2) === 2 && !a.hint);
-  const good = l => l.filter(a => a.ok).length;
+  const exam = recent.flatMap(s => s.answers).filter(a => (a.level || 2) === 2);
+  const good = l => l.filter(a => a.ok && !a.hint).length;   // a hinted question counts as wrong
   const en = exam.filter(a => a.lang === 'en');
   const daysDone = new Set(recent.map(s => s.at.slice(0, 10))).size;
   const stats = {
