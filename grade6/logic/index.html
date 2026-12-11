@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Teka-teki Logika — AzMath</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Segoe UI',system-ui,sans-serif;background:#eef3ff;color:#1a1a2e;line-height:1.5}
+header{background:linear-gradient(135deg,#0984e3,#6c5ce7);color:#fff;padding:16px 20px;display:flex;justify-content:space-between;align-items:center;gap:10px}
+header a{color:#fff;font-size:.8rem}
+header h1{font-size:1.35rem}
+#langBtn{background:rgba(255,255,255,.18);border:1.5px solid rgba(255,255,255,.5);color:#fff;border-radius:20px;padding:6px 14px;font-weight:700;cursor:pointer;font-family:inherit;white-space:nowrap}
+main{max-width:640px;margin:0 auto;padding:16px}
+section{background:#fff;border-radius:14px;padding:18px;margin-bottom:14px}
+.tag{display:inline-block;background:#e8efff;color:#0969c3;font-size:.72rem;font-weight:800;padding:3px 10px;border-radius:10px;text-transform:uppercase}
+.ask{font-size:1.05rem;font-weight:600;margin:10px 0 12px}
+.seq{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;align-items:center;font-size:1.5rem;font-weight:800}
+.seq span{min-width:56px;padding:8px 10px;background:#f4f6ff;border-radius:10px;text-align:center}
+.grid{display:grid;grid-template-columns:repeat(3,86px);gap:6px;justify-content:center}
+.cell{width:86px;height:86px;border:2px solid #c3cff0;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:2rem;font-weight:800;color:#6c5ce7}
+.arrow{font-size:1.4rem;color:#636e72}
+.opts{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-top:16px}
+.opt{border:2px solid #c3cff0;background:#fff;border-radius:12px;min-height:88px;padding:8px;font-size:1.25rem;font-weight:700;cursor:pointer;font-family:inherit;color:#1a1a2e;display:flex;align-items:center;justify-content:center}
+.opt.right{border-color:#00b894;background:#e3f9f1}
+.opt.wrong{border-color:#d63031;background:#ffecec}
+.why{margin-top:14px;padding:12px;border-radius:10px;background:#fffbf0;border:2px solid #fdcb6e}
+.btn{display:inline-block;font-size:1rem;font-weight:700;padding:11px 18px;border:0;border-radius:10px;background:#0984e3;color:#fff;cursor:pointer;margin:12px 8px 0 0;text-decoration:none;font-family:inherit}
+svg{max-width:100%}
+</style>
+</head>
+<body>
+<header><div><a href="../training/" id="back">← Latihan Harian</a><h1 id="title">Teka-teki Logika</h1></div><button id="langBtn"></button></header>
+<main id="app"></main>
+<script>
+// Original, randomly generated logic puzzles. Levels live on this device only and
+// are deliberately kept out of the exam plan and readiness check.
+const app=document.getElementById('app');
+const ri=(a,b)=>a+Math.floor(Math.random()*(b-a+1));
+const pick=a=>a[ri(0,a.length-1)];
+const shuffle=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=ri(0,i);[a[i],a[j]]=[a[j],a[i]];}return a;};
+const sample=(a,n)=>shuffle(a).slice(0,n);
+const T=(id,en)=>({id,en});
+
+const store={
+  get(k,d){try{const v=localStorage.getItem(k);return v===null?d:JSON.parse(v);}catch(e){return d;}},
+  set(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}}
+};
+let lang=store.get('azmath-logic-lang','id');
+const levels=store.get('azmath-logic-levels',{});
+const t=o=>o[lang];
+
+/* ---------- drawing ---------- */
+const COLORS=['#6c5ce7','#e17055','#00b894','#0984e3'];
+const SHAPES=['circle','square','triangle','star','plus'];
+function path(s,cx,cy,r){
+  if(s==='circle') return `<circle cx="${cx}" cy="${cy}" r="${r}"/>`;
+  if(s==='square') return `<rect x="${cx-r*.7}" y="${cy-r*.7}" width="${r*1.4}" height="${r*1.4}"/>`;
+  const polar=(n,rad)=>[...Array(n)].map((_,i)=>{const a=-Math.PI/2+i*2*Math.PI/n,k=rad(i);return (cx+k*Math.cos(a)).toFixed(1)+','+(cy+k*Math.sin(a)).toFixed(1);});
+  const k=r*.36;
+  const pts=s==='triangle'?polar(3,()=>r):s==='star'?polar(10,i=>i%2?r*.45:r*1.05)
+    :[[-k,-r],[k,-r],[k,-k],[r,-k],[r,k],[k,k],[k,r],[-k,r],[-k,k],[-r,k],[-r,-k],[-k,-k]].map(([x,y])=>(cx+x*.9).toFixed(1)+','+(cy+y*.9).toFixed(1));
+  return `<polygon points="${pts.join(' ')}"/>`;
+}
+// 1-3 copies of one shape, filled or outline
+function fig({shape,count=1,color=COLORS[0],fill=true}){
+  const r=count===1?24:count===2?14:10, xs={1:[36],2:[20,52],3:[14,36,58]}[count];
+  return `<svg width="72" height="72" viewBox="0 0 72 72" fill="${fill?color:'#fff'}" stroke="${color}" stroke-width="3">${xs.map(x=>path(shape,x,36,r)).join('')}</svg>`;
+}
+// block figures: lists of [x,y] cells with no mirror or rotation symmetry
+const PIECES=[
+  [[0,0],[0,1],[0,2],[1,2]],
+  [[0,0],[1,0],[0,1],[0,2],[0,3]],
+  [[0,0],[0,1],[1,1],[1,2],[1,3]],
+  [[1,0],[2,0],[0,1],[1,1],[1,2]],
+  [[0,0],[1,0],[0,1],[1,1],[0,2],[0,3]]
+];
+const norm=c=>{const mx=Math.min(...c.map(p=>p[0])),my=Math.min(...c.map(p=>p[1]));return c.map(([x,y])=>[x-mx,y-my]).sort((a,b)=>a[0]-b[0]||a[1]-b[1]);};
+const rot=(c,k)=>{for(let i=0;i<k;i++)c=c.map(([x,y])=>[-y,x]);return norm(c);}; // k quarter turns clockwise
+const mirror=c=>norm(c.map(([x,y])=>[-x,y]));
+function blocks(c,color=COLORS[3]){
+  const w=Math.max(...c.map(p=>p[0]))+1,h=Math.max(...c.map(p=>p[1]))+1,s=15,ox=(80-w*s)/2,oy=(80-h*s)/2;
+  return `<svg width="80" height="80" viewBox="0 0 80 80">${c.map(([x,y])=>`<rect x="${ox+x*s}" y="${oy+y*s}" width="${s}" height="${s}" fill="${color}" stroke="#fff" stroke-width="2"/>`).join('')}</svg>`;
+}
+
+// answer first; wrongs are de-duplicated against it
+function options(right,wrongs,n=4){
+  const seen=new Set([right]), out=[right];
+  for(const w of wrongs){ if(out.length===n)break; if(!seen.has(w)){seen.add(w);out.push(w);} }
+  const mixed=shuffle(out);
+  return{opts:mixed,ans:mixed.indexOf(right)};
+}
+
+/* ---------- the six puzzle types ---------- */
+const TYPES={
+  numbers:{name:T('Pola angka','Number pattern'),make(lv){
+    let s,why;
+    if(lv===1){const a=ri(2,20),d=pick([2,3,4,5,10]);s=[0,1,2,3,4].map(i=>a+i*d);why=T(`Selalu ditambah ${d}.`,`Add ${d} every time.`);}
+    else if(lv===2){
+      if(Math.random()<.5){const a=ri(1,9);s=[a];for(let i=1;i<5;i++)s.push(s[i-1]+2*i);why=T('Tambahannya makin besar: +2, +4, +6, +8.','The jump grows: +2, +4, +6, +8.');}
+      else{const a=ri(2,5);s=[0,1,2,3,4].map(i=>a*2**i);why=T('Selalu dikali 2.','Multiply by 2 every time.');}
+    }else{
+      const a=ri(2,9),b=ri(20,30),d=ri(2,5),e=ri(2,5);s=[a,b,a+d,b-e,a+2*d,b-2*e,a+3*d];
+      why=T(`Ada dua pola selang-seling: posisi 1, 3, 5 ditambah ${d}; posisi 2, 4, 6 dikurangi ${e}.`,`Two patterns take turns: places 1, 3, 5 go up by ${d}; places 2, 4, 6 go down by ${e}.`);
+    }
+    const c=s.pop(), last=s[s.length-1];
+    return{ask:T('Angka berapa berikutnya?','Which number comes next?'),
+      show:`<div class="seq">${s.map(v=>`<span>${v}</span>`).join('')}<span>?</span></div>`,
+      ...options(String(c),shuffle([c+1,c-1,c+2,c-2,last+1,last*2,c+10]).filter(v=>v>0).map(String)),why};
+  }},
+
+  matrix:{name:T('Pola gambar','Picture grid'),make(lv){
+    const sh=sample(SHAPES,3), col=sample(COLORS,3);
+    // level 1: shape per row, colour per column; 2: shape per row, count per column; 3: shapes shuffled diagonally
+    const spec=(r,c)=>lv===1?{shape:sh[r],color:col[c]}:lv===2?{shape:sh[r],count:c+1,color:col[0]}:{shape:sh[(r+c)%3],count:c+1,color:col[r]};
+    const cells=[];for(let r=0;r<3;r++)for(let c=0;c<3;c++)cells.push(r===2&&c===2?'?':fig(spec(r,c)));
+    const a=spec(2,2), right=fig(a);
+    const wrong=[...sh.filter(s=>s!==a.shape).map(s=>fig({...a,shape:s})),
+      ...(lv===1?col.filter(c=>c!==a.color).map(c=>fig({...a,color:c})):[1,2].map(n=>fig({...a,count:n})))];
+    return{ask:T('Gambar mana yang cocok di kotak kosong?','Which picture belongs in the empty box?'),
+      show:`<div class="grid">${cells.map(x=>`<div class="cell">${x}</div>`).join('')}</div>`,
+      ...options(right,shuffle(wrong)),
+      why:[T('Tiap baris bentuknya sama, tiap kolom warnanya sama.','Each row has one shape, each column one colour.'),
+        T('Tiap baris bentuknya sama, jumlahnya bertambah 1, 2, 3.','Each row has one shape and the number goes 1, 2, 3.'),
+        T('Tiap baris punya satu warna dan tiga bentuk berbeda. Jumlahnya 1, 2, 3 ke kanan.','Each row has one colour and three different shapes. The number goes 1, 2, 3 to the right.')][lv-1]};
+  }},
+
+  odd:{name:T('Mana yang beda','Odd one out'),make(lv){
+    let right,wrong,why;
+    if(lv===1){
+      const[a,b]=sample(SHAPES,2), cs=shuffle(COLORS);
+      right=fig({shape:b,color:cs[0]});wrong=cs.slice(1).map(c=>fig({shape:a,color:c}));
+      why=T('Tiga gambar bentuknya sama. Warna tidak penting di sini.','Three have the same shape. Colour does not matter here.');
+    }else if(lv===2){
+      const sh=sample(SHAPES,4), c=pick(COLORS), f=Math.random()<.5;
+      right=fig({shape:sh[0],color:c,fill:!f});wrong=sh.slice(1).map(s=>fig({shape:s,color:c,fill:f}));
+      why=T(`Bentuknya semua beda, tapi hanya satu yang ${f?'kosong':'berisi warna'}.`,`All shapes differ, but only one is ${f?'empty':'filled'}.`);
+    }else{
+      const p=pick(PIECES), ks=shuffle([0,1,2,3]);
+      right=blocks(mirror(rot(p,ks[0])));wrong=ks.slice(1).map(k=>blocks(rot(p,k)));
+      why=T('Tiga gambar adalah bentuk yang sama yang diputar. Yang satu dicerminkan (dibalik).','Three are the same shape turned around. One is flipped like in a mirror.');
+    }
+    return{ask:T('Mana yang berbeda dari yang lain?','Which one is different from the others?'),show:'',...options(right,wrong),why};
+  }},
+
+  analogy:{name:T('Analogi bentuk','Shape analogy'),make(lv){
+    const[s1,s2]=sample(SHAPES,2), color=pick(COLORS);
+    const change=x=>lv===1?{...x,fill:!x.fill}:lv===2?{...x,count:x.count+1}:{...x,fill:!x.fill,count:x.count+1};
+    const base={shape:s1,color,count:lv===1?1:ri(1,2),fill:lv===1?false:Math.random()<.5};
+    const other={...base,shape:s2}, a=change(other);
+    const wrong=[other,{...a,fill:!a.fill},change(base),{...a,count:a.count===3?1:a.count+1},{...a,shape:s1}].map(fig);
+    const box=x=>`<div class="cell">${x}</div>`, row=(l,r)=>`<div class="seq">${box(l)}<span class="arrow">→</span>${box(r)}</div>`;
+    return{ask:T('Gambar pertama berubah jadi gambar kedua. Dengan aturan yang sama, apa pengganti tanda tanya?','The first picture turns into the second. Using the same rule, what replaces the question mark?'),
+      show:row(fig(base),fig(change(base)))+'<div style="height:8px"></div>'+row(fig(other),'?'),
+      ...options(fig(a),shuffle(wrong)),
+      why:[T('Warna isinya dibalik: kosong jadi penuh.','The filling swaps: empty becomes full.'),
+        T('Jumlahnya bertambah 1.','There is 1 more.'),
+        T('Dua perubahan sekaligus: jumlahnya bertambah 1 dan isinya dibalik.','Two changes at once: 1 more, and the filling swaps.')][lv-1]};
+  }},
+
+  turn:{name:T('Putar & cermin','Turn & mirror'),make(lv){
+    const p=rot(pick(PIECES),ri(0,3));
+    if(lv===3){
+      return{ask:T('Mana bayangan gambar ini di cermin (kiri-kanan dibalik)?','Which is the mirror image (left and right swapped)?'),
+        show:`<div class="seq"><div class="cell">${blocks(p)}</div></div>`,
+        ...options(blocks(mirror(p)),[1,2,3].map(k=>blocks(rot(p,k)))),
+        why:T('Di cermin, sisi kiri pindah ke kanan. Gambar yang hanya diputar bukan bayangan cermin.','A mirror moves the left side to the right. A shape that is only turned is not a mirror image.')};
+    }
+    const k=lv===1?1:pick([2,3]);
+    const name={1:T('seperempat putaran searah jarum jam','a quarter turn clockwise'),2:T('setengah putaran','a half turn'),3:T('seperempat putaran berlawanan jarum jam','a quarter turn anticlockwise')}[k];
+    return{ask:T(`Kalau gambar ini diputar ${name.id}, jadi yang mana?`,`If this shape makes ${name.en}, which do you get?`),
+      show:`<div class="seq"><div class="cell">${blocks(p)}</div></div>`,
+      ...options(blocks(rot(p,k)),[blocks(mirror(rot(p,k))),...shuffle([0,1,2,3].filter(i=>i!==k)).map(i=>blocks(rot(p,i))),blocks(mirror(p))]),
+      why:T('Bayangkan satu ujung bentuknya, lalu ikuti ke mana ujung itu pindah. Bentuk yang dibalik bukan hasil putaran.','Pick one end of the shape and follow where it goes. A flipped shape is not a turn.')};
+  }},
+
+  order:{name:T('Teka-teki urutan','Ordering puzzle'),make(lv){
+    const n=lv===3?5:4, names=sample(['Ani','Budi','Citra','Dito','Eka','Fajar','Gita','Hana'],n); // tallest first
+    let clues=[...Array(n-1)].map((_,i)=>{
+      const a=names[i],b=names[i+1];
+      return lv>1&&Math.random()<.5?T(`${b} lebih pendek dari ${a}.`,`${b} is shorter than ${a}.`):T(`${a} lebih tinggi dari ${b}.`,`${a} is taller than ${b}.`);
+    });
+    if(lv>1) clues=shuffle(clues); // level 1 lists the clues in order
+    const[i,q]=lv===3?pick([[1,T('nomor 2 paling tinggi','the second tallest')],[n-2,T('nomor 2 paling pendek','the second shortest')]])
+      :pick([[0,T('paling tinggi','the tallest')],[n-1,T('paling pendek','the shortest')]]);
+    return{ask:T(`Siapa yang ${q.id}?`,`Who is ${q.en}?`),
+      show:`<div style="background:#f4f6ff;border-radius:10px;padding:12px 14px" data-clues></div>`,clues,
+      ...options(names[i],shuffle(names)),
+      why:T(`Urutan dari paling tinggi: ${names.join(' → ')}.`,`From tallest: ${names.join(' → ')}.`)};
+  }}
+};
+
+/* ---------- session: one puzzle of each type ---------- */
+let queue=[],cur=0,score=0,chosen=null;
+
+function start(){
+  queue=shuffle(Object.keys(TYPES)).map(k=>{const lv=levels[k]||1;return{type:k,lv,...TYPES[k].make(lv)};});
+  cur=0;score=0;chosen=null;render();
+}
+
+function render(){
+  document.getElementById('langBtn').textContent=lang==='id'?'English':'Bahasa Indonesia';
+  document.getElementById('title').textContent=lang==='id'?'Teka-teki Logika':'Logic Puzzles';
+  document.getElementById('back').textContent=lang==='id'?'← Latihan Harian':'← Daily practice';
+  document.documentElement.lang=lang;
+  if(cur>=queue.length) return done();
+  const q=queue[cur], answered=chosen!==null, ok=chosen===q.ans;
+  app.innerHTML=`<section>
+    <span class="tag">${cur+1} / ${queue.length} · ${t(TYPES[q.type].name)} · Level ${q.lv}</span>
+    <p class="ask">${t(q.ask)}</p>${q.show}
+    <div class="opts">${q.opts.map((o,i)=>`<button class="opt${answered&&i===q.ans?' right':answered&&i===chosen?' wrong':''}" data-i="${i}" ${answered?'disabled':''}>${o}</button>`).join('')}</div>
+    ${answered?`<div class="why"><b>${ok?(lang==='id'?'✅ Benar!':'✅ Correct!'):(lang==='id'?'❌ Belum tepat.':'❌ Not quite.')}</b><br>${t(q.why)}</div>
+    <button class="btn" id="next">${lang==='id'?'Lanjut →':'Next →'}</button>`:''}
+  </section>`;
+  const box=app.querySelector('[data-clues]');
+  if(box) box.innerHTML=q.clues.map(c=>`<p>• ${t(c)}</p>`).join('');
+  app.querySelectorAll('.opt').forEach(b=>b.onclick=()=>answer(+b.dataset.i));
+  const next=document.getElementById('next');
+  if(next) next.onclick=()=>{cur++;chosen=null;render();window.scrollTo(0,0);};
+}
+
+// each type has its own level: up after a right answer, down after a wrong one
+function answer(i){
+  const q=queue[cur];chosen=i;
+  const right=i===q.ans;
+  if(right)score++;
+  levels[q.type]=Math.min(3,Math.max(1,q.lv+(right?1:-1)));
+  store.set('azmath-logic-levels',levels);
+  render();
+}
+
+function done(){
+  const id=lang==='id';
+  app.innerHTML=`<section style="text-align:center">
+    <p style="font-size:2.4rem">${score>=5?'🏆':score>=3?'⭐':'💪'}</p>
+    <p class="ask">${id?`Benar ${score} dari ${queue.length}`:`${score} of ${queue.length} correct`}</p>
+    <p>${id?'Teka-teki berikutnya menyesuaikan levelnya.':'The next puzzles adjust to your level.'}</p>
+    <button class="btn" id="again">${id?'Main lagi':'Play again'}</button>
+    <a class="btn" href="../training/">${id?'Selesai':'Done'}</a></section>`;
+  document.getElementById('again').onclick=start;
+}
+
+document.getElementById('langBtn').onclick=()=>{lang=lang==='id'?'en':'id';store.set('azmath-logic-lang',lang);render();};
+start();
+</script>
+</body>
+</html>
