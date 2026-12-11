@@ -56,6 +56,7 @@ const store={
 };
 let lang=store.get('azmath-logic-lang','id');
 const levels=store.get('azmath-logic-levels',{});
+const START=3; // levels 1-2 are too easy for grade 6; a wrong answer can still step down to them
 const t=o=>o[lang];
 
 /* ---------- drawing ---------- */
@@ -255,6 +256,12 @@ const TYPES={
   }}
 };
 
+// once: lift levels saved before the start level was raised
+if(!store.get('azmath-logic-v2',false)){
+  for(const k in TYPES) levels[k]=Math.max(levels[k]||START,START);
+  store.set('azmath-logic-levels',levels);store.set('azmath-logic-v2',true);
+}
+
 /* ---------- player level: stars add up and never go down ---------- */
 // a right answer is worth as many stars as the puzzle's level (1-5)
 let stars=store.get('azmath-logic-stars',0);
@@ -277,7 +284,7 @@ function rankCard(){
 let bag=[],ended=false;
 function draw(){
   if(!bag.length) bag=shuffle(Object.keys(TYPES));
-  const type=bag.pop(), lv=levels[type]||1;
+  const type=bag.pop(), lv=levels[type]||START;
   return{type,lv,...TYPES[type].make(lv)};
 }
 let queue=[],cur=0,score=0,earned=0,startStars=0,chosen=null;
@@ -327,7 +334,7 @@ function answer(i){
 function menu(){
   const id=lang==='id';
   app.innerHTML=`<section>${rankCard()}</section>
-  <section><ul class="types">${Object.keys(TYPES).map(k=>{const lv=levels[k]||1;return `<li><span>${t(TYPES[k].name)}</span><span class="stars">${mastered(k)?'✅ ':''}${'★'.repeat(lv)}${'☆'.repeat(MAX-lv)}</span></li>`;}).join('')}</ul>
+  <section><ul class="types">${Object.keys(TYPES).map(k=>{const lv=levels[k]||START;return `<li><span>${t(TYPES[k].name)}</span><span class="stars">${mastered(k)?'✅ ':''}${'★'.repeat(lv)}${'☆'.repeat(MAX-lv)}</span></li>`;}).join('')}</ul>
     <p style="font-size:.85rem;margin-top:8px">${id?'★ = tingkat kesulitan. Benar naik, salah turun. Makin sulit, makin banyak bintang yang didapat.':'★ = difficulty. Right goes up, wrong goes down. Harder puzzles give more stars.'}</p>
     <p style="font-size:.85rem;margin-top:6px"><b>${id?'Target: level 5 di semua jenis (✅ = benar 4 dari 5 di level 5).':'Goal: level 5 in every type (✅ = 4 of the last 5 right at level 5).'}</b> ${Object.keys(TYPES).filter(mastered).length}/6</p>
     <button class="btn" id="go">${id?'Mulai main':'Start'}</button></section>`;

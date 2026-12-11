@@ -226,6 +226,11 @@ function updateChapterHeader(){
     document.getElementById('hSub').textContent=lang==='en'?'From your exam · Grade 6 · Mathematics · Hints on':'Dari ujianmu · Kelas 6 · Matematika · Ada petunjuk';
     return;
   }
+  if(isTrial){
+    document.getElementById('hTitle').textContent='Trial UAS';
+    document.getElementById('hSub').textContent=lang==='en'?'Grade 6 · 20 questions · No hints':'Kelas 6 · 20 soal · Tanpa petunjuk';
+    return;
+  }
   if(isExam){
     document.getElementById('hTitle').textContent=lang==='en'?'Full Exam — Grade 6':'Ujian Lengkap — Kelas 6';
     document.getElementById('hSub').textContent=lang==='en'?'All Chapters · Grade 6 · Mathematics · No Hints':'Semua Bab · Kelas 6 · Matematika · Tanpa Petunjuk';
@@ -3447,7 +3452,9 @@ const topicStats={};
 Object.keys(topicNames).forEach(k=>topicStats[k]={wrong:0,correct:0});
 
 const _examParam=new URLSearchParams(window.location.search).get('exam');
-let isExam=_examParam!==null;
+// Trial UAS: exam rules over every topic in the training plan, and unlike the full exam it is saved.
+const isTrial=new URLSearchParams(window.location.search).get('trial')!==null;
+let isExam=_examParam!==null||isTrial;
 
 let score=0,nCorrect=0,nWrong=0,cur=0,answered=false,streak=0,hintUsed=false,selectedAnswer=null;
 let round=1, isAdaptive=false;
@@ -3537,7 +3544,7 @@ function render(){
   shownAt=Date.now();
   hintUsed=false;
   selectedAnswer=null;
-  if(tracked()&&round<=1&&!dayAnswers[cur]) adaptQuestion();
+  if(tracked()&&!isTrial&&round<=1&&!dayAnswers[cur]) adaptQuestion();
   renderDots();
   renderMCQ(queue[cur]);
 }
@@ -3655,6 +3662,7 @@ function submitAnswer(){
   const q=queue[cur];
   const ok=l===q.ans;
   applyScore(ok);
+  recordDaily(ok);
   results[cur]=ok?'correct':'wrong';
   renderDots();
   document.querySelectorAll('.opt').forEach(b=>{
@@ -3747,7 +3755,7 @@ let dayAnswers=[], shownAt=Date.now(), daySaved=false, history_=[];
 let dayId=Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,10);
 
 // Every practice (daily or a chapter) is tracked and adaptive; only the full exam is not.
-const tracked=()=>isDaily||(!isExam&&!fromExamPractice);
+const tracked=()=>isDaily||isTrial||(!isExam&&!fromExamPractice);
 
 function buildDailyQueue(){
   const list=[];
@@ -3775,7 +3783,7 @@ function plainNum(v){
   return /^-?\d+(\.\d+)?$/.test(s)?s:null;
 }
 function typedKey(q){
-  if(!isDaily||CHOICE_ONLY.includes(q.topic)) return null;
+  if((!isDaily&&!isTrial)||CHOICE_ONLY.includes(q.topic)) return null;
   return plainNum(q.opts.find(o=>o.l===q.ans).v);
 }
 // accepts "3,7" or "3.7", and "1.200" for 1200 when the key is a whole number
@@ -3800,6 +3808,7 @@ function submitTyped(){
   el.style.borderColor=ok?'#00b894':'#d63031';
   document.querySelectorAll('.typed-btn').forEach(b=>b.disabled=true);
   pick(ok?q.ans:'-');
+  if(isExam) submitAnswer();   // exam mode only marks the choice in pick()
   return false;
 }
 function typedHtml(){
@@ -3819,16 +3828,26 @@ function recordDaily(ok){
 function saveDaily(){
   if(!tracked()||daySaved||!dayAnswers.filter(Boolean).length) return;
   daySaved=true;
-  const data=JSON.stringify({id:dayId,plan:isDaily?dayPlan.name:'Bab '+(new URLSearchParams(location.search).get('ch')||'semua'),answers:dayAnswers.filter(Boolean)});
+  const data=JSON.stringify({id:dayId,plan:isDaily?dayPlan.name:isTrial?'Bab Trial UAS':'Bab '+(new URLSearchParams(location.search).get('ch')||'semua'),answers:dayAnswers.filter(Boolean)});
   const note=msg=>{ const p=document.createElement('p'); p.innerHTML=msg+' <a href="../training/">Latihan Harian</a>'; document.querySelector('.completion').appendChild(p); };
   fetch('/api/session',{method:'POST',headers:{'Content-Type':'application/json'},body:data})
     .then(r=>{ if(!r.ok) throw new Error(r.status); note('✅ Hasil tersimpan.'); })
-    .catch(()=>{ if(!isDaily) return;   // a chapter run without the child login is simply not recorded
+    .catch(()=>{ if(!isDaily&&!isTrial) return;   // a chapter run without the child login is simply not recorded
       try{localStorage.setItem('azmath-pending',data);}catch(e){} note('⚠️ Belum tersimpan. Masuk sebagai akun anak di'); });
+}
+
+// every plan topic once at exam level, topped up with the two word-problem topics to 20 questions
+function buildTrialQueue(){
+  const topics=[...new Set(STEPS.flatMap(s=>s.topics))].concat('fa_sacks','fa_discount').slice(0,20);
+  const list=topics.map(topic=>{ const q=Generators[topic](); q.topic=topic; q.level=2; return q; });
+  shuffle(list); antiCluster(list);
+  list.forEach((q,i)=>{ q.tag={en:`Q${i+1} of ${list.length}`,id:`S${i+1} dari ${list.length}`}; });
+  return list;
 }
 
 function buildInitialQueue(){
   if(isDaily) return buildDailyQueue();
+  if(isTrial) return buildTrialQueue();
   let qNum=1;
   const activeParts=getActiveParts();
   // In single-chapter mode (not exam), generate 2 questions per topic for more practice + variety
@@ -3999,7 +4018,7 @@ function startAdaptive(){
 
 function restart(){
   Object.keys(topicStats).forEach(k=>{ topicStats[k]={wrong:0,correct:0}; });
-  isExam=_examParam!==null; fromExamPractice=false;   // back to whatever the URL asked for
+  isExam=_examParam!==null||isTrial; fromExamPractice=false;   // back to whatever the URL asked for
   updateChapterHeader();
   score=0;nCorrect=0;nWrong=0;cur=0;streak=0;round=1;isAdaptive=false;
   dayAnswers=[]; daySaved=false; dayId=Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,10);
