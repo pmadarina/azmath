@@ -2745,11 +2745,15 @@ const Generators={
   },
 
   dt_third_angle:()=>{
-    const[a,b,right,perm]=uniqueGen('dt_third_angle',()=>{ const rt=Math.random()<0.3; return[ri(20,70),rt?90:ri(25,85),rt?1:0,shuffA(['A','B','C']).join('')]; });
+    const[a,b,right,perm]=uniqueGen('dt_third_angle',()=>{
+      // keep the triangle from getting tall and thin, or the two base-angle labels land on top of each other
+      let a,b,rt;
+      do{ rt=Math.random()<0.3; a=ri(20,70); b=rt?90:ri(25,85); }while(1/(1/Math.tan(a*Math.PI/180)+1/Math.tan(b*Math.PI/180))>1.2);
+      return[a,b,rt?1:0,shuffA(['A','B','C']).join('')]; });
     const[nX,nY,nZ]=perm.split(''), c=180-a-b;
     const L=190, sinc=Math.sin(c*Math.PI/180), zx=L*Math.sin(b*Math.PI/180)/sinc;
     const X=[0,0], Y=[L,0], Z=[zx*Math.cos(a*Math.PI/180),-zx*Math.sin(a*Math.PI/180)];
-    const sc=Math.min(1,125/Math.abs(Z[1]),250/Math.max(L,Math.abs(Z[0]),L-Z[0]));
+    const sc=Math.min(1,160/Math.abs(Z[1]),250/Math.max(L,Math.abs(Z[0]),L-Z[0]));
     const ox=Math.max(35,35-Math.min(0,Z[0])*sc), oy=Math.abs(Z[1])*sc+30;
     const T=p=>[ox+p[0]*sc,oy+p[1]*sc], tx=T(X), ty=T(Y), tz=T(Z);
     const W=Math.ceil(Math.max(tx[0],ty[0],tz[0])+40), H=Math.ceil(oy+35);
