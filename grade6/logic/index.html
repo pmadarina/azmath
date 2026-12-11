@@ -27,6 +27,13 @@ section{background:#fff;border-radius:14px;padding:18px;margin-bottom:14px}
 .why{margin-top:14px;padding:12px;border-radius:10px;background:#fffbf0;border:2px solid #fdcb6e}
 .btn{display:inline-block;font-size:1rem;font-weight:700;padding:11px 18px;border:0;border-radius:10px;background:#0984e3;color:#fff;cursor:pointer;margin:12px 8px 0 0;text-decoration:none;font-family:inherit}
 svg{max-width:100%}
+.rank{text-align:center}
+.rank .num{font-size:2rem;font-weight:800;color:#6c5ce7}
+.bar{height:14px;background:#e8efff;border-radius:8px;overflow:hidden;margin:8px 0}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,#fdcb6e,#e17055)}
+.types{list-style:none}
+.types li{display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid #eef3ff}
+.stars{color:#f0a500;letter-spacing:2px;white-space:nowrap}
 </style>
 </head>
 <body>
@@ -190,19 +197,36 @@ const TYPES={
   }}
 };
 
+/* ---------- player level: stars add up and never go down ---------- */
+// a right answer is worth as many stars as the puzzle's level (1-3)
+let stars=store.get('azmath-logic-stars',0);
+const PER_LEVEL=15;
+const RANKS=[T('Pemula','Beginner'),T('Pengamat','Observer'),T('Pemecah Pola','Pattern Solver'),T('Detektif','Detective'),T('Ahli Logika','Logic Expert'),T('Master Logika','Logic Master')];
+const playerLevel=n=>Math.floor(n/PER_LEVEL)+1;
+const rank=n=>RANKS[Math.min(playerLevel(n),RANKS.length)-1];
+function rankCard(){
+  const id=lang==='id', got=stars%PER_LEVEL;
+  return `<div class="rank"><div class="num">Level ${playerLevel(stars)}</div><b>${t(rank(stars))}</b>
+    <div class="bar"><i style="width:${got/PER_LEVEL*100}%"></i></div>
+    <p>⭐ ${stars} · ${id?`${PER_LEVEL-got} bintang lagi ke Level ${playerLevel(stars)+1}`:`${PER_LEVEL-got} more stars to Level ${playerLevel(stars)+1}`}</p></div>`;
+}
+
 /* ---------- session: one puzzle of each type ---------- */
-let queue=[],cur=0,score=0,chosen=null;
+let queue=[],cur=0,score=0,earned=0,startStars=0,chosen=null;
 
 function start(){
   queue=shuffle(Object.keys(TYPES)).map(k=>{const lv=levels[k]||1;return{type:k,lv,...TYPES[k].make(lv)};});
-  cur=0;score=0;chosen=null;render();
+  cur=0;score=0;earned=0;startStars=stars;chosen=null;render();
 }
+
+function home(){queue=[];cur=0;chosen=null;render();}
 
 function render(){
   document.getElementById('langBtn').textContent=lang==='id'?'English':'Bahasa Indonesia';
   document.getElementById('title').textContent=lang==='id'?'Teka-teki Logika':'Logic Puzzles';
   document.getElementById('back').textContent=lang==='id'?'← Latihan Harian':'← Daily practice';
   document.documentElement.lang=lang;
+  if(!queue.length) return menu();
   if(cur>=queue.length) return done();
   const q=queue[cur], answered=chosen!==null, ok=chosen===q.ans;
   app.innerHTML=`<section>
@@ -223,17 +247,28 @@ function render(){
 function answer(i){
   const q=queue[cur];chosen=i;
   const right=i===q.ans;
-  if(right)score++;
+  if(right){score++;earned+=q.lv;stars+=q.lv;store.set('azmath-logic-stars',stars);}
   levels[q.type]=Math.min(3,Math.max(1,q.lv+(right?1:-1)));
   store.set('azmath-logic-levels',levels);
   render();
+}
+
+function menu(){
+  const id=lang==='id';
+  app.innerHTML=`<section>${rankCard()}</section>
+  <section><ul class="types">${Object.keys(TYPES).map(k=>{const lv=levels[k]||1;return `<li><span>${t(TYPES[k].name)}</span><span class="stars">${'★'.repeat(lv)}${'☆'.repeat(3-lv)}</span></li>`;}).join('')}</ul>
+    <p style="font-size:.85rem;margin-top:8px">${id?'★ = tingkat kesulitan. Benar naik, salah turun. Makin sulit, makin banyak bintang yang didapat.':'★ = difficulty. Right goes up, wrong goes down. Harder puzzles give more stars.'}</p>
+    <button class="btn" id="go">${id?'Mulai main':'Start'}</button></section>`;
+  document.getElementById('go').onclick=start;
 }
 
 function done(){
   const id=lang==='id';
   app.innerHTML=`<section style="text-align:center">
     <p style="font-size:2.4rem">${score>=5?'🏆':score>=3?'⭐':'💪'}</p>
-    <p class="ask">${id?`Benar ${score} dari ${queue.length}`:`${score} of ${queue.length} correct`}</p>
+    <p class="ask">${id?`Benar ${score} dari ${queue.length} · +${earned} bintang`:`${score} of ${queue.length} correct · +${earned} stars`}</p>
+    ${playerLevel(stars)>playerLevel(startStars)?`<p class="why"><b>🎉 ${id?'Naik level!':'Level up!'}</b></p>`:''}
+    ${rankCard()}
     <p>${id?'Teka-teki berikutnya menyesuaikan levelnya.':'The next puzzles adjust to your level.'}</p>
     <button class="btn" id="again">${id?'Main lagi':'Play again'}</button>
     <a class="btn" href="../training/">${id?'Selesai':'Done'}</a></section>`;
@@ -241,7 +276,7 @@ function done(){
 }
 
 document.getElementById('langBtn').onclick=()=>{lang=lang==='id'?'en':'id';store.set('azmath-logic-lang',lang);render();};
-start();
+home();
 </script>
 </body>
 </html>
