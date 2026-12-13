@@ -55,7 +55,7 @@ function body(req) {
 // keep only the fields we expect, so nothing else ends up in the log
 function cleanSession(b, user) {
   if (!b || typeof b.id !== 'string' || !/^[a-z0-9-]{8,40}$/.test(b.id)) return null;
-  if (!Array.isArray(b.answers) || !b.answers.length || b.answers.length > 30) return null;
+  if (!Array.isArray(b.answers) || !b.answers.length || b.answers.length > 60) return null;
   const answers = [];
   for (const a of b.answers) {
     if (!a || typeof a.topic !== 'string' || !/^[a-z0-9_]{2,40}$/.test(a.topic)) return null;

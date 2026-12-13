@@ -21,6 +21,17 @@ const PLAN = STEPS;   // older name, kept for the readiness check
 // Steps whose topics are all exam-ready are skipped when moving forward.
 const STEP_RULE={forward:0.8, easier:0.4};
 const OLD_NAMES={'Santai: soal cerita':'Soal cerita'};
+// After a Trial UAS, the topics answered wrong come first, until each has been right twice at exam
+// level (no hint) in later practice. The main plan carries on from where it was after that.
+const FIX_NAME='Perbaiki Trial';
+function trialFix(sorted){
+  let i=sorted.length-1;
+  while(i>=0&&sorted[i].plan!=='Bab Trial UAS') i--;
+  if(i<0) return [];
+  const later=sorted.slice(i+1).flatMap(s=>s.answers||[]);
+  return [...new Set(sorted[i].answers.filter(a=>!a.ok||a.hint).map(a=>a.topic))]
+    .filter(t=>later.filter(a=>a.topic===t&&a.ok&&!a.hint&&(a.level||2)===2).length<2);
+}
 function nextStep(sessions){
   const sorted=[...sessions].sort((a,b)=>a.at<b.at?-1:1);
   const ready=t=>examReady(sorted,t);
@@ -40,6 +51,8 @@ function nextStep(sessions){
     else last='ulang';
   });
   step=skipFrom(step);
+  const fix=trialFix(sorted);
+  if(fix.length) return {name:FIX_NAME,topics:fix,index:step,number:n+1,tries,last:'fix',easy:false};
   return {...STEPS[step],index:step,number:n+1,tries,last,easy:last==='dasar'};
 }
 
