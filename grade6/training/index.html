@@ -63,7 +63,7 @@ function childView(sessions){
     <p>${today?`✅ Hari ini sudah ${today} latihan. Mau lanjut ke latihan berikutnya juga boleh.`:'Hari ini belum latihan.'}</p>
     <a class="btn" href="../quiz/?day=1&l=id">Mulai (Bahasa Indonesia)</a>
     <a class="btn" href="../quiz/?day=1&l=en">Start (English)</a></section>
-    <section><h2>📝 Trial UAS</h2><p>44 soal dengan susunan seperti ujian sekolah (pilihan ganda, isian, soal cerita), dalam bahasa Inggris, tanpa petunjuk. Siapkan kertas coretan. Selesaikan sekali duduk dan jangan muat ulang halaman, supaya hasilnya tersimpan.</p><a class="btn" href="../quiz/?trial=1">Mulai Trial UAS</a></section>
+    <section><h2>📝 Trial UAS</h2><p>44 soal dengan susunan seperti ujian sekolah (pilihan ganda, isian, soal cerita), dalam bahasa Inggris. Kalau salah, muncul caranya (tanpa jawaban) dan harus diulang sampai benar; nilainya tetap dihitung salah. Siapkan kertas coretan. Selesaikan sekali duduk dan jangan muat ulang halaman, supaya hasilnya tersimpan.</p><a class="btn" href="../quiz/?trial=1">Mulai Trial UAS</a></section>
     <section><h2>🧩 Bonus: Teka-teki Logika</h2><p>Teka-teki level 1 sampai 5, main sepuasnya. Enaknya setelah latihan.</p><a class="btn" href="../logic/">Main teka-teki</a></section>
     <section><p>🔥 ${streak(sessions)} hari berturut-turut · ${new Set(sessions.map(s=>day(s.at))).size} hari latihan seluruhnya</p></section>`;
 }

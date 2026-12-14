@@ -204,6 +204,7 @@ body{font-family:'Segoe UI',system-ui,sans-serif;background:#eef3ff;min-height:1
 <script src="../training/plan.js?v=9"></script>
 <script src="../training/levels.js?v=3"></script>
 <script src="uas.js?v=1"></script>
+<script src="how.js?v=1"></script>
 <script>
 // ─────────────────────────────────────────────────────────────
 // Helpers
@@ -229,7 +230,7 @@ function updateChapterHeader(){
   }
   if(isTrial){
     document.getElementById('hTitle').textContent='Trial UAS';
-    document.getElementById('hSub').textContent=lang==='en'?'Grade 6 · 44 questions · No hints':'Kelas 6 · 44 soal · Tanpa petunjuk';
+    document.getElementById('hSub').textContent=lang==='en'?'Grade 6 · 44 questions · Wrong ones must be redone':'Kelas 6 · 44 soal · Yang salah diulang sampai benar';
     return;
   }
   if(isExam){
@@ -3550,6 +3551,7 @@ function render(){
   if(tracked()&&!isTrial&&round<=1&&!dayAnswers[cur]) adaptQuestion();
   renderDots();
   renderMCQ(queue[cur]);
+  if(queue[cur]._tries) showRetry();   // language switched in the middle of redoing a question
 }
 // Daily training adapts per answer: the level of this topic is worked out again from the history plus
 // the answers given so far today, and the question is swapped if its level no longer fits.
@@ -3606,8 +3608,66 @@ function renderMCQ(q){
     </div>`;
 }
 
+// ── daily training and trial: a wrong answer shows the method (never the answer) and must be redone.
+// Only the first answer is scored and saved.
+const mustRetry=()=>isDaily||isTrial;
+const LOCK_SECONDS=15, SKIP_AFTER=5;
+let lockTimer=null;
+function howHtml(q){
+  const how=HOW[q.topic];
+  const list=how?how[lang]||how.en:[t(q.concept)];
+  return`<div class="steps" style="margin-top:10px">${list.map((s,i)=>`<div class="step"><div class="step-num orange">${i+1}</div><div>${s}</div></div>`).join('')}</div>`;
+}
+function wrongTry(l){
+  const q=queue[cur];
+  if(!q._tries){
+    if(!hintUsed) applyScore(false);
+    recordDaily(false);
+    results[cur]='wrong';
+    renderDots();
+  }
+  q._tries=(q._tries||0)+1;
+  if(l!=='-') (q._tried=q._tried||[]).push(l);
+  q._lockUntil=Date.now()+LOCK_SECONDS*Math.min(q._tries,3)*1000;
+  answered=false;
+  selectedAnswer=null;
+  showRetry();
+}
+function showRetry(){
+  const q=queue[cur];
+  ['submitBtn','hintBtn'].forEach(id=>{ const b=document.getElementById(id); if(b){ b.classList.remove('show'); if(id==='hintBtn') b.style.display='none'; } });
+  const fb=document.getElementById('fb');
+  fb.className='feedback show hint';
+  fb.innerHTML=`<strong>❌ ${lang==='en'?'Not yet. Work it out on paper, then try again.':'Belum tepat. Hitung di kertas, lalu coba lagi.'}</strong>${howHtml(q)}
+    <div id="lockNote" style="margin-top:8px;font-weight:800"></div>`;
+  if(q._tries>=SKIP_AFTER){
+    fb.innerHTML+=`<div style="margin-top:8px">${lang==='en'?'Still stuck? Ask your parent, then you can skip.':'Masih buntu? Tanya orang tua dulu, baru boleh lewati.'}</div>`;
+    document.getElementById('nxtBtn').classList.add('show');
+  }
+  const box=document.getElementById('typedIn');
+  if(box){ box.value=''; box.style.borderColor='#c3cff0'; }
+  clearInterval(lockTimer);
+  const tick=()=>{
+    const left=Math.ceil((q._lockUntil-Date.now())/1000), note=document.getElementById('lockNote');
+    if(!note||queue[cur]!==q){ clearInterval(lockTimer); return; }
+    document.querySelectorAll('.opt').forEach(b=>{
+      const tried=(q._tried||[]).includes(b.getAttribute('data-l'));
+      b.classList.remove('selected');
+      b.classList.toggle('wrong',tried);
+      b.disabled=left>0||tried;
+    });
+    if(box) box.disabled=left>0;
+    note.textContent=left>0?(lang==='en'?`⏳ Try again in ${left} s`:`⏳ Coba lagi dalam ${left} detik`):(lang==='en'?'✏️ Now try again':'✏️ Sekarang coba lagi');
+    if(left<=0) clearInterval(lockTimer);
+  };
+  tick();
+  lockTimer=setInterval(tick,500);
+  setTimeout(()=>fb.scrollIntoView({behavior:'smooth',block:'nearest'}),50);
+}
+function locked(){ const q=queue[cur]; return q._lockUntil>Date.now(); }
+
 function pick(l){
-  if(answered) return;
+  if(answered||locked()) return;
   if(isExam){
     selectedAnswer=l;
     document.querySelectorAll('.opt').forEach(b=>{
@@ -3616,13 +3676,16 @@ function pick(l){
     document.getElementById('submitBtn').classList.add('show');
     return;
   }
-  answered=true;
   const q=queue[cur];
   const ok=l===q.ans;
-  if(!hintUsed) applyScore(ok);
-  recordDaily(ok);
-  results[cur]=ok?'correct':'wrong';
-  renderDots();
+  if(!ok&&mustRetry()){ wrongTry(l); return; }
+  answered=true;
+  if(!q._tries){
+    if(!hintUsed) applyScore(ok);
+    recordDaily(ok);
+    results[cur]=ok?'correct':'wrong';
+    renderDots();
+  }
 
   document.querySelectorAll('.opt').forEach(b=>{
     b.disabled=true;
@@ -3659,15 +3722,19 @@ function pick(l){
 }
 
 function submitAnswer(){
-  if(!selectedAnswer||answered) return;
-  answered=true;
+  if(!selectedAnswer||answered||locked()) return;
   const l=selectedAnswer;
   const q=queue[cur];
   const ok=l===q.ans;
-  applyScore(ok);
-  recordDaily(ok);
-  results[cur]=ok?'correct':'wrong';
-  renderDots();
+  if(!ok&&mustRetry()){ wrongTry(l); return; }
+  answered=true;
+  if(!q._tries){
+    applyScore(ok);
+    recordDaily(ok);
+    results[cur]=ok?'correct':'wrong';
+    renderDots();
+  }
+  clearInterval(lockTimer);
   document.querySelectorAll('.opt').forEach(b=>{
     b.disabled=true;
     b.classList.remove('selected');
@@ -3683,7 +3750,8 @@ function submitAnswer(){
     if(streak>=3) confetti();
     fb2.className='feedback show correct';
     fb2.innerHTML=`<strong>${lang==='en'?'✅ Correct!':'✅ Benar!'}</strong><div class="steps" style="margin-top:10px">${stHtml2}</div>${conceptBox2}`;
-    setTimeout(()=>next(), 1800);
+    if(q._tries) document.getElementById('nxtBtn').classList.add('show');   // redone: let the child read the working
+    else setTimeout(()=>next(), 1800);
   } else {
     const topicLabel=`<span style="background:#fce4e4;color:#d63031;font-size:.75rem;font-weight:800;padding:2px 8px;border-radius:10px;margin-left:6px">${t(topicNames[q.topic])}</span>`;
     fb2.className='feedback show wrong';
@@ -3707,7 +3775,7 @@ function showHint(){
   const fb=document.getElementById('fb');
   fb.className='feedback show hint';
   fb.innerHTML=`<strong>💡 ${lang==='en'?'Step-by-step hint:':'Petunjuk Langkah demi Langkah:'}</strong>
-    <div class="steps" style="margin-top:10px">${stHtml}</div>
+    ${mustRetry()?howHtml(q):`<div class="steps" style="margin-top:10px">${stHtml}</div>`}
     <div style="margin-top:8px;font-size:.79rem;opacity:.75">⚠️ ${lang==='en'?'This question won\'t affect your SmartScore since you used a hint.':'Soal ini tidak dihitung ke SmartScore karena kamu melihat petunjuk.'}</div>`;
 }
 
@@ -3807,6 +3875,8 @@ function submitTyped(){
   if(!/\d/.test(v)) { el.focus(); return false; }
   q.typed=v.replace(/[^\d.,\-−]/g,'').slice(0,20);
   const ok=sameNumber(v,typedKey(q));
+  if(locked()) return false;
+  if(!ok&&mustRetry()){ if(isExam) selectedAnswer='-'; wrongTry('-'); return false; }
   el.disabled=true;
   el.style.borderColor=ok?'#00b894':'#d63031';
   document.querySelectorAll('.typed-btn').forEach(b=>b.disabled=true);
