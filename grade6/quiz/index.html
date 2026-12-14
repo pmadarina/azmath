@@ -3545,6 +3545,7 @@ function render(){
     }
   }
   answered=false;
+  document.getElementById('barLbl').textContent='SmartScore';
   shownAt=Date.now();
   hintUsed=false;
   selectedAnswer=null;
@@ -3990,13 +3991,13 @@ function renderDone(){
   document.getElementById('progDots').innerHTML='';
   const total=nCorrect+nWrong;
   const acc=total>0?Math.round(nCorrect/total*100):0;
-  if(isExam){
-    score=acc;
-    document.getElementById('ssVal').textContent=score;
-    document.getElementById('barFill').style.width=score+'%';
-    document.getElementById('barPct').textContent=score;
-    document.getElementById('ringFill').style.strokeDashoffset=175.9*(1-score/100);
-  }
+  // the result screen shows the share answered right; the running SmartScore can sit far above it
+  if(isExam) score=acc;
+  document.getElementById('barLbl').textContent=lang==='en'?'Score':'Nilai';
+  document.getElementById('ssVal').textContent=acc;
+  document.getElementById('barFill').style.width=acc+'%';
+  document.getElementById('barPct').textContent=acc;
+  document.getElementById('ringFill').style.strokeDashoffset=175.9*(1-acc/100);
   let trophy='📚',msg={en:'Keep studying — you can do it!',id:'Terus belajar ya, kamu pasti bisa!'};
   if(isExam){
     if(acc>=90){trophy='🏆';msg={en:'Outstanding! Excellent exam result!',id:'Luar biasa! Hasil ujian yang sangat baik!'};}
@@ -4004,10 +4005,10 @@ function renderDone(){
     else if(acc>=50){trophy='💪';msg={en:'Fair result — more practice needed!',id:'Lumayan — perlu lebih banyak latihan!'};}
     else{trophy='📚';msg={en:'Keep studying — you\'ll get there!',id:'Terus semangat belajar!'};}
   } else {
-    if(score>=100){trophy='🏆';msg={en:'Perfect Score! You\'ve fully mastered this chapter!',id:'Sempurna! Kamu sudah menguasai bab ini sepenuhnya!'};}
-    else if(score>=80){trophy='🏆';msg={en:'Amazing! You\'ve mastered this topic!',id:'Luar biasa! Kamu sudah menguasai materi ini!'};}
-    else if(score>=50){trophy='⭐';msg={en:'Good job! Keep practising!',id:'Bagus! Terus semangat berlatih ya!'};}
-    else if(score>=30){trophy='💪';msg={en:'Getting there! A bit more practice!',id:'Hampir! Sedikit lagi berlatih!'};}
+    if(acc>=100){trophy='🏆';msg={en:'Perfect Score! You\'ve fully mastered this chapter!',id:'Sempurna! Kamu sudah menguasai bab ini sepenuhnya!'};}
+    else if(acc>=80){trophy='🏆';msg={en:'Amazing! You\'ve mastered this topic!',id:'Luar biasa! Kamu sudah menguasai materi ini!'};}
+    else if(acc>=50){trophy='⭐';msg={en:'Good job! Keep practising!',id:'Bagus! Terus semangat berlatih ya!'};}
+    else if(acc>=30){trophy='💪';msg={en:'Getting there! A bit more practice!',id:'Hampir! Sedikit lagi berlatih!'};}
   }
 
   const topicScores=Object.keys(topicStats)
@@ -4041,7 +4042,7 @@ function renderDone(){
   document.getElementById('qArea').innerHTML=`
   <div class="qcard completion">
     <div class="trophy">${trophy}</div>
-    <h2>${isExam?(lang==='en'?'Exam Complete!':'Ujian Selesai!'):'SmartScore: '+score}</h2>
+    <h2>${isExam?(lang==='en'?'Exam Complete!':'Ujian Selesai!'):(lang==='en'?'Score: ':'Nilai: ')+acc}</h2>
     <p>${t(msg)}</p>
     <div class="stats-row" style="max-width:360px;margin:0 auto 16px">
       <div class="stat-box"><div class="val val-g">${nCorrect}</div><div class="lbl">${lang==='en'?'Correct':'Benar'}</div></div>
@@ -4054,7 +4055,7 @@ function renderDone(){
       <button class="restart-btn" onclick="restart()" ${isDaily?'style="display:none"':''}>🔄 ${lang==='en'?'Start Over':'Mulai Ulang'}</button>
     </div>
   </div>`;
-  if(score>=70) confetti();
+  if(acc>=70) confetti();
   saveDaily();
 }
 
