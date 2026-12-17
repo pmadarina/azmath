@@ -9,10 +9,11 @@ const DAYS = 60;
 const USERS = () => path.join(DATA, 'users.json');
 const LOG = () => path.join(DATA, 'sessions.jsonl');
 const TUTOR_LOG = () => path.join(DATA, 'tutor.jsonl');
-// The tutor calls the Anthropic API. The key is only ever read from the environment (systemd EnvironmentFile),
-// never from the repo or the web root. Without a key the tutor is simply off.
-const AI_KEY = () => process.env.ANTHROPIC_API_KEY || '';
-const AI_MODEL = process.env.TUTOR_MODEL || 'claude-sonnet-5-5';
+// The tutor calls DeepSeek (DEEPSEEK_API_KEY) or, without that, Anthropic (ANTHROPIC_API_KEY). Keys are only ever
+// read from the environment (systemd EnvironmentFile), never from the repo or the web root. No key: the tutor is off.
+const PROVIDER = () => (process.env.DEEPSEEK_API_KEY ? 'deepseek' : process.env.ANTHROPIC_API_KEY ? 'anthropic' : '');
+const AI_KEY = () => process.env.DEEPSEEK_API_KEY || process.env.ANTHROPIC_API_KEY || '';
+const AI_MODEL = () => process.env.TUTOR_MODEL || (PROVIDER() === 'deepseek' ? 'deepseek-chat' : 'claude-sonnet-5-5');
 const perDay = () => +(process.env.TUTOR_PER_DAY || 80);
 
 const readUsers = () => { try { return JSON.parse(fs.readFileSync(USERS(), 'utf8')); } catch { return {}; } };
@@ -181,10 +182,20 @@ function aiMessages(msgs) {
   return out;
 }
 async function askAI(system, messages) {
+  if (PROVIDER() === 'deepseek') {
+    const r = await fetch('https://api.deepseek.com/chat/completions', {
+      method: 'POST', signal: AbortSignal.timeout(40000),
+      headers: { Authorization: 'Bearer ' + AI_KEY(), 'content-type': 'application/json' },
+      body: JSON.stringify({ model: AI_MODEL(), max_tokens: 400, temperature: 0.4, messages: [{ role: 'system', content: system }, ...messages] }),
+    });
+    if (!r.ok) throw new Error('ai ' + r.status);
+    const j = await r.json();
+    return String(j.choices?.[0]?.message?.content || '').trim();
+  }
   const r = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST', signal: AbortSignal.timeout(30000),
     headers: { 'x-api-key': AI_KEY(), 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-    body: JSON.stringify({ model: AI_MODEL, max_tokens: 400, system, messages }),
+    body: JSON.stringify({ model: AI_MODEL(), max_tokens: 400, system, messages }),
   });
   if (!r.ok) throw new Error('ai ' + r.status);
   const j = await r.json();
