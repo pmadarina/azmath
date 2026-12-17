@@ -23,7 +23,7 @@ td,th{border:1px solid #c3cff0;padding:5px 8px;text-align:left}
 <body>
 <header><a href="../">← Menu Kelas 6</a><h1>Latihan Harian</h1></header>
 <main id="app"><section>Memuat…</section></main>
-<script src="plan.js?v=9"></script>
+<script src="plan.js?v=10"></script>
 <script>
 const app=document.getElementById('app');
 const NAMES={uas_cup:'Kapasitas gelas ukur',uas_dec_add:'Jumlah desimal',uas_dec_greatest:'Kurang desimal',uas_gcf:'FPB',uas_money:'Kali uang desimal',uas_order:'Urutkan pecahan/desimal/persen',uas_time:'Menit ke detik',uas_twelfths:'Jumlah pecahan (per-dua belas)',uas_frac_week:'Pecahan × 7',uas_bars:'Gambar pembagian',uas_times:'Kali lipat pecahan',uas_reflex:'Sudut refleks',uas_compare:'Bandingkan pecahan',fa_sacks:'Beras (kemas ulang)',fa_discount:'Harga setelah diskon',fa_pct_of:'Persen dari bilangan',fa_frac_div_whole:'Pecahan ÷ bilangan',frac_add_diff:'Jumlah/kurang pecahan',simplify:'Sederhanakan pecahan',fa_div_pow10:'Bagi 100/1000',fa_dec_div:'Bagi desimal',fa_round_tenth:'Pembulatan',fa_neg_sub:'Pengurangan negatif',neg_context:'Negatif dalam cerita',fa_sticks:'Pola batang',fa_savings:'Tabungan dua tahap',fa_protractor_two:'Busur derajat',dt_isosceles:'Segitiga sama kaki',fa_tri_in_rect:'Segitiga dalam persegi panjang',dt_rect_length:'Panjang dari luas',dt_third_angle:'Sudut segitiga',fa_divisible:'Habis dibagi'};
@@ -59,7 +59,7 @@ function streak(sessions){
 
 function childView(sessions){
   const p=nextStep(sessions), today=sessions.filter(s=>day(s.at)===day(Date.now())&&!/^Bab /.test(s.plan||'')).length;
-  app.innerHTML=`<section><h2>Latihan ke-${p.number}: ${p.name}</h2>${{maju:'<p>🎉 Latihan sebelumnya bagus, jadi naik ke materi berikutnya.</p>',ulang:'<p>Materi ini diulang dulu sampai lancar di level ujian.</p>',fix:'<p>Ini soal-soal yang masih salah di Trial UAS. Dibereskan satu-satu dulu ya, pelan-pelan saja.</p>',dasar:'<p>Materi yang sama, mulai dari soal yang lebih mudah dulu ya. Kalau benar, soalnya naik lagi.</p>'}[p.last]||''}<p>${QUESTIONS_PER_DAY} soal, santai saja. Baca soalnya sampai habis ya.</p>
+  app.innerHTML=`<section><h2>Latihan ke-${p.number}: ${p.name}</h2>${{maju:'<p>🎉 Latihan sebelumnya bagus, jadi naik ke materi berikutnya.</p>',ulang:'<p>Materi ini diulang dulu sampai lancar di level ujian.</p>',fix:'<p>Ini soal-soal yang masih salah di Trial UAS. Dibereskan satu-satu dulu ya, pelan-pelan saja.</p>',dasar:'<p>Materi yang sama, mulai dari soal yang lebih mudah dulu ya. Kalau benar, soalnya naik lagi.</p>'}[p.last]||''}<p>${p.count||QUESTIONS_PER_DAY} soal, santai saja. Baca soalnya sampai habis ya.</p>
     <p>${today?`✅ Hari ini sudah ${today} latihan. Mau lanjut ke latihan berikutnya juga boleh.`:'Hari ini belum latihan.'}</p>
     <a class="btn" href="../quiz/?day=1&l=id">Mulai (Bahasa Indonesia)</a>
     <a class="btn" href="../quiz/?day=1&l=en">Start (English)</a></section>

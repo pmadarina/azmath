@@ -52,7 +52,7 @@ function nextStep(sessions){
   });
   step=skipFrom(step);
   const fix=trialFix(sorted);
-  if(fix.length) return {name:FIX_NAME,topics:fix,index:step,number:n+1,tries,last:'fix',easy:false};
+  if(fix.length) return {name:FIX_NAME,topics:fix,index:step,number:n+1,tries,last:'fix',easy:false,count:Math.min(48,Math.max(QUESTIONS_PER_DAY,fix.length*4))};
   return {...STEPS[step],index:step,number:n+1,tries,last,easy:last==='dasar'};
 }
 
