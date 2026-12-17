@@ -13,7 +13,7 @@ const TUTOR_LOG = () => path.join(DATA, 'tutor.jsonl');
 // never from the repo or the web root. Without a key the tutor is simply off.
 const AI_KEY = () => process.env.ANTHROPIC_API_KEY || '';
 const AI_MODEL = process.env.TUTOR_MODEL || 'claude-sonnet-5-5';
-const TUTOR_PER_DAY = +(process.env.TUTOR_PER_DAY || 80);
+const perDay = () => +(process.env.TUTOR_PER_DAY || 80);
 
 const readUsers = () => { try { return JSON.parse(fs.readFileSync(USERS(), 'utf8')); } catch { return {}; } };
 const readSessions = () => {
@@ -89,8 +89,53 @@ Rules, no exceptions:
 - Reply in the language she writes in (Indonesian or English). Keep every maths word she needs in English too, because the exam is in English, for example: "denominator (penyebut)".
 - Very short: at most 3 sentences, simple words, a warm tone, at most one emoji. Write fractions as 3/5 and use plain text only.
 - You cannot see pictures. If the question depends on a picture or diagram, ask her to describe what she sees.
+- PICTURES: when Ale is confused, has failed twice, or asks you to draw it, add a picture with a tag on its own line: [[visual:TYPE {json}]]. Types:
+  bar {"parts":8,"shaded":3,"caption":"1 whole"}  a bar cut into equal parts, some shaded (fractions, percentages with 10 parts)
+  numline {"min":-10,"max":10,"step":1,"marks":[-3]}  a number line (negatives, decimals, counting on)
+  groups {"groups":4,"each":5}  equal groups of dots (multiplying, dividing, sharing)
+  rect {"w":"?","h":9,"area":180}  a rectangle with side labels, a number or "?" (area, perimeter)
+  angle {"deg":120,"label":"?"}  an angle drawn from the base line
+  triangle {"a":45,"b":90,"c":"?"}  a triangle with its three angles labelled
+  grid100 {"shaded":35,"caption":"35%"}  a 10 by 10 grid with some squares shaded
+  A picture shows how to THINK about the problem, with the numbers that are GIVEN. NEVER draw the answer, never mark it, never use a value equal to the answer in a picture, and never draw the last step. Use at most one picture per reply, and one short sentence about it. Do not use a picture when a question is enough.
 - Only talk about this maths question. For anything else, say you can only help with the maths and bring her back to it.`;
 
+// ── pictures: the tutor only names a type and numbers; the browser draws it. Anything else is dropped. ──
+const VIS_TEXT = /^[\w %/.$°+\-−?×÷:()=,]{0,24}$/;
+const num = (v, lo, hi) => (typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi ? v : null);
+const numOrQ = v => (v === '?' ? '?' : num(v, -100000, 100000));
+const cap = v => (typeof v === 'string' && VIS_TEXT.test(v) ? v : undefined);
+const VIS = {
+  bar: a => { const parts = num(a.parts, 1, 20), shaded = num(a.shaded, 0, 20); return Number.isInteger(parts) && Number.isInteger(shaded) && shaded <= parts ? { parts, shaded, caption: cap(a.caption) } : null; },
+  numline: a => {
+    const min = num(a.min, -100000, 100000), max = num(a.max, -100000, 100000), step = a.step === undefined ? undefined : num(a.step, 1e-6, 100000);
+    if (min === null || max === null || max <= min || step === null || (step && (max - min) / step > 40)) return null;
+    const marks = (Array.isArray(a.marks) ? a.marks : []).slice(0, 4).map(m => num(m, min, max));
+    return marks.includes(null) ? null : { min, max, step, marks };
+  },
+  groups: a => { const groups = num(a.groups, 1, 12), each = num(a.each, 1, 20); return Number.isInteger(groups) && Number.isInteger(each) && groups * each <= 80 ? { groups, each, caption: cap(a.caption) } : null; },
+  rect: a => { const w = numOrQ(a.w), h = numOrQ(a.h), area = a.area === undefined ? undefined : numOrQ(a.area); return w !== null && h !== null && area !== null ? { w, h, area } : null; },
+  angle: a => { const deg = num(a.deg, 1, 359), label = a.label === undefined ? undefined : numOrQ(a.label); return deg !== null && label !== null ? { deg, label } : null; },
+  triangle: a => { const x = numOrQ(a.a), y = numOrQ(a.b), z = numOrQ(a.c); return x !== null && y !== null && z !== null ? { a: x, b: y, c: z } : null; },
+  grid100: a => { const shaded = num(a.shaded, 0, 100); return Number.isInteger(shaded) ? { shaded, caption: cap(a.caption) } : null; },
+};
+// a picture must not carry the answer: no number in it may equal a numeric answer
+function visLeaks(spec, answer) {
+  const a = plain(answer).replace(/(?<=\d)\s*(cm²|cm|°|ml|kg|s)$/i, '').replace(/^\$/, '').replace(',', '.').trim();
+  if (!/^-?\d+(\.\d+)?$/.test(a)) return false;
+  return (JSON.stringify(spec).match(/-?\d+(?:\.\d+)?/g) || []).some(n => Math.abs(+n - +a) < 1e-9);
+}
+function parseVisuals(raw, answer) {
+  const visuals = [];
+  const text = raw.replace(/\[\[visual:([a-z0-9]+)\s*(\{.*?\})\s*\]\]/g, (_, type, json) => {
+    try {
+      const spec = Object.hasOwn(VIS, type) ? VIS[type](JSON.parse(json)) : null;
+      if (spec && visuals.length < 1 && !visLeaks(spec, answer)) visuals.push({ type, ...spec });
+    } catch { /* a broken tag is just removed */ }
+    return '';
+  }).replace(/\[\[visual:[^\]]*(\]\])?/g, '').replace(/\n{3,}/g, '\n\n').trim();
+  return { text, visuals };
+}
 const clip = (v, n) => (typeof v === 'string' ? v.replace(/[\u0000-\u0008\u000b-\u001f]/g, '').slice(0, n) : '');
 function cleanTutor(b) {
   if (!b || typeof b.topic !== 'string' || !/^[a-z0-9_]{2,40}$/.test(b.topic)) return null;
@@ -159,17 +204,17 @@ async function tutor(req, res, me) {
   const t = cleanTutor(await body(req));
   if (!t) return send(res, 400, { error: 'bad data' });
   if (busy.has(me.name) || Date.now() - (lastAsk.get(me.name) || 0) < 1500) return send(res, 429, { error: 'slow down' });
-  if (usedToday(me.name) >= TUTOR_PER_DAY) return send(res, 429, { error: 'limit', limit: TUTOR_PER_DAY });
+  if (usedToday(me.name) >= perDay()) return send(res, 429, { error: 'limit', limit: perDay() });
   busy.add(me.name); lastAsk.set(me.name, Date.now());
   try {
     const system = tutorPrompt(t), messages = aiMessages(t.msgs);
-    let reply = await askAI(system, messages);
+    let { text: reply, visuals } = parseVisuals(await askAI(system, messages), t.answer);
     if (leaks(reply, t.answer))   // one more try, then a safe sentence
-      reply = await askAI(system + '\n\nYour last draft stated the answer. Write it again without the answer.', messages);
-    if (!reply || leaks(reply, t.answer)) reply = SORRY[t.lang];
+      ({ text: reply, visuals } = parseVisuals(await askAI(system + '\n\nYour last draft stated the answer. Write it again without the answer.', messages), t.answer));
+    if ((!reply && !visuals.length) || leaks(reply, t.answer)) { reply = SORRY[t.lang]; visuals = []; }
     const last = t.msgs[t.msgs.length - 1].t;
-    fs.appendFileSync(TUTOR_LOG(), JSON.stringify({ user: me.name, at: new Date().toISOString(), topic: t.topic, question: t.question.slice(0, 300), me: last, bot: reply }) + '\n', { mode: 0o600 });
-    return send(res, 200, { reply, left: Math.max(0, TUTOR_PER_DAY - usedToday(me.name)) });
+    fs.appendFileSync(TUTOR_LOG(), JSON.stringify({ user: me.name, at: new Date().toISOString(), topic: t.topic, question: t.question.slice(0, 300), me: last, bot: reply, vis: visuals.map(v => v.type) }) + '\n', { mode: 0o600 });
+    return send(res, 200, { reply, visuals, left: Math.max(0, perDay() - usedToday(me.name)) });
   } catch (e) {
     console.error('tutor:', e.message);
     return send(res, 502, { error: 'tutor unavailable' });
@@ -211,7 +256,7 @@ async function handle(req, res) {
     return send(res, 200, me.role === 'parent' ? all : all.filter(s => s.user === me.name));
   }
   if (req.method === 'GET' && url === '/api/tutor')
-    return send(res, 200, { on: !!AI_KEY(), left: Math.max(0, TUTOR_PER_DAY - usedToday(me.name)) });
+    return send(res, 200, { on: !!AI_KEY(), left: Math.max(0, perDay() - usedToday(me.name)) });
   if (req.method === 'POST' && url === '/api/tutor') return tutor(req, res, me);
   if (req.method === 'GET' && url === '/api/tutorlog') {
     if (me.role !== 'parent') return send(res, 403, { error: 'parent only' });
