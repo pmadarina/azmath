@@ -94,6 +94,14 @@ function parentView(sessions){
     :'<section><h2>Laporan</h2><p>Belum ada latihan yang tersimpan.</p></section>';
 }
 
+// what Ale asked the tutor, newest first
+async function tutorLog(){
+  let log; try{ log=await api('tutorlog'); }catch(e){ return; }
+  if(!log.length) return;
+  const rows=log.slice().reverse().slice(0,60).map(x=>`<tr><td>${esc(new Date(x.at).toLocaleString('sv-SE').slice(0,16))}</td><td>${esc(NAMES[x.topic]||x.topic)}</td><td>${esc(x.me)}</td><td>${esc(x.bot)}</td></tr>`).join('');
+  document.getElementById('app').insertAdjacentHTML('beforeend',`<section><h2>💬 Percakapan dengan tutor</h2><p>${log.length} pesan tersimpan. 60 terbaru:</p><table><tr><th>Waktu</th><th>Materi</th><th>Ale tanya</th><th>Tutor jawab</th></tr>${rows}</table></section>`);
+}
+
 async function start(){
   let me,sessions;
   try{ me=await api('me'); }
@@ -106,6 +114,7 @@ async function start(){
   try{ sessions=await api('sessions'); }
   catch(e){ return loginView('Data belum bisa dibaca.'); }
   (me.role==='parent'?parentView:childView)(sessions);
+  if(me.role==='parent') tutorLog();
   app.insertAdjacentHTML('beforeend',`<button class="plain" id="out">Keluar</button>${me.role==='parent'?'<button class="plain" onclick="print()">Cetak / PDF</button>':''}`);
   document.getElementById('out').onclick=async()=>{ await api('logout',{}); loginView(); };
 }

@@ -3552,7 +3552,8 @@ function render(){
   if(tracked()&&!isTrial&&round<=1&&!dayAnswers[cur]) adaptQuestion();
   renderDots();
   renderMCQ(queue[cur]);
-  if(queue[cur]._tries) showRetry();   // language switched in the middle of redoing a question
+  if(queue[cur]._tries) showRetry();
+  if(window.tutorOnQuestion) tutorOnQuestion();   // language switched in the middle of redoing a question
 }
 // Daily training adapts per answer: the level of this topic is worked out again from the history plus
 // the answers given so far today, and the question is swapped if its level no longer fits.
@@ -4122,5 +4123,6 @@ if(!isExam){
     .then(()=>{ if(isDaily) dayPlan=nextStep(history_); startQuiz(); });
 } else startQuiz();
 </script>
+<script src="tutor.js?v=1"></script>
 </body>
 </html>
